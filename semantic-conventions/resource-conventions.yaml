@@ -1,0 +1,625 @@
+# OpenTelemetry Resource Semantic Conventions
+# Version: 1.40.0
+# リソース属性は、テレメトリを生成するエンティティ(サービス、ホスト、プロセスなど)を記述します
+
+version: "1.40.0"
+type: resource_attributes
+
+# カテゴリ: Service (サービス)
+# 論理的なコンポーネントのグループ化
+service:
+  prefix: "service."
+  description: "サービスを識別するための属性"
+  attributes:
+    - name: "service.name"
+      type: string
+      requirement: required
+      description: "サービスの論理名。複数のサービスインスタンスで同じ値を持つ"
+      examples:
+        - "shoppingcart"
+        - "checkout-service"
+      notes: |
+        - 環境変数 OTEL_SERVICE_NAME で設定可能
+        - 未設定の場合、SDKは "unknown_service" をデフォルト値として使用
+        - Rustでの実装: 環境変数から取得、または明示的に設定
+      
+    - name: "service.version"
+      type: string
+      requirement: recommended
+      description: "サービスのバージョン文字列"
+      examples:
+        - "1.2.3"
+        - "8ae73a"
+        - "0.1.2.20210101"
+      notes: |
+        - セマンティックバージョン、gitハッシュ、任意のバージョン文字列が使用可能
+        - ビルド時に使用された正確なバージョンを指定
+      
+    - name: "service.namespace"
+      type: string
+      requirement: optional
+      description: "service.nameの名前空間。同じ名前のサービスを区別するために使用"
+      examples:
+        - "Shop"
+        - "production"
+      
+    - name: "service.instance.id"
+      type: string
+      requirement: recommended
+      description: "サービスインスタンスの一意な識別子"
+      examples:
+        - "627cc493-f310-47de-96bd-71410b7dec09"
+        - "my-k8s-pod-name"
+      notes: |
+        - Kubernetes環境では pod name を使用可能
+        - UUIDやホスト名+プロセスIDの組み合わせなど
+
+# カテゴリ: Telemetry SDK
+# テレメトリSDKの情報
+telemetry_sdk:
+  prefix: "telemetry.sdk."
+  description: "テレメトリSDKを識別するための属性"
+  attributes:
+    - name: "telemetry.sdk.name"
+      type: string
+      requirement: required
+      description: "テレメトリSDKの名前"
+      examples:
+        - "opentelemetry"
+      notes: |
+        - 公式OpenTelemetry SDKは "opentelemetry" を使用
+        - フォークやベンダー実装は独自の識別子を使用
+        - Rustでの実装: "opentelemetry" を固定値として設定
+      
+    - name: "telemetry.sdk.language"
+      type: string
+      requirement: required
+      description: "テレメトリSDKのプログラミング言語"
+      examples:
+        - "rust"
+      allowed_values:
+        - cpp
+        - dotnet
+        - erlang
+        - go
+        - java
+        - nodejs
+        - php
+        - python
+        - ruby
+        - rust
+        - swift
+        - webjs
+      notes: |
+        - Rustでの実装: "rust" を固定値として設定
+      
+    - name: "telemetry.sdk.version"
+      type: string
+      requirement: required
+      description: "テレメトリSDKのバージョン文字列"
+      examples:
+        - "1.2.3"
+      notes: |
+        - Cargo.tomlのバージョンを使用
+        - env!("CARGO_PKG_VERSION") で取得可能
+
+# カテゴリ: Telemetry Distro
+# テレメトリディストリビューションの情報
+telemetry_distro:
+  prefix: "telemetry.distro."
+  description: "自動計装エージェントやディストリビューションの情報"
+  attributes:
+    - name: "telemetry.distro.name"
+      type: string
+      requirement: recommended
+      description: "自動計装エージェントまたはディストリビューションの名前"
+      examples:
+        - "opentelemetry-rust-tracing"
+      notes: |
+        - 公式の自動計装は "opentelemetry-" で始まる名前を使用
+        - このライブラリでは "opentelemetry-rust-tracing" などを使用
+      
+    - name: "telemetry.distro.version"
+      type: string
+      requirement: recommended
+      description: "自動計装エージェントまたはディストリビューションのバージョン"
+      examples:
+        - "1.2.3"
+
+# カテゴリ: Process (プロセス)
+# 実行中のプロセスの情報
+process:
+  prefix: "process."
+  description: "実行中のプロセスを識別するための属性"
+  attributes:
+    - name: "process.pid"
+      type: int
+      requirement: recommended
+      description: "プロセスID (PID)"
+      examples:
+        - 1234
+      notes: |
+        - std::process::id() で取得
+      
+    - name: "process.parent_pid"
+      type: int
+      requirement: optional
+      description: "親プロセスID (PPID)"
+      examples:
+        - 1000
+      
+    - name: "process.executable.name"
+      type: string
+      requirement: recommended
+      description: "プロセスの実行可能ファイル名"
+      examples:
+        - "otelcol"
+        - "my-service"
+      notes: |
+        - std::env::current_exe() から取得
+      
+    - name: "process.executable.path"
+      type: string
+      requirement: optional
+      description: "プロセスの実行可能ファイルのフルパス"
+      examples:
+        - "/usr/bin/cmd/otelcol"
+      
+    - name: "process.command"
+      type: string
+      requirement: optional
+      description: "プロセスを起動するために使用されたコマンド"
+      examples:
+        - "cmd/otelcol"
+      
+    - name: "process.command_line"
+      type: string
+      requirement: optional
+      description: "完全なコマンドライン文字列"
+      examples:
+        - "cmd/otelcol --config config.yaml"
+      notes: |
+        - std::env::args() で取得
+      
+    - name: "process.command_args"
+      type: string[]
+      requirement: optional
+      description: "コマンドライン引数の配列"
+      examples:
+        - ["cmd/otelcol", "--config", "config.yaml"]
+      
+    - name: "process.owner"
+      type: string
+      requirement: optional
+      description: "プロセスの所有者"
+      examples:
+        - "root"
+      
+    - name: "process.runtime.name"
+      type: string
+      requirement: recommended
+      description: "ランタイムの名前"
+      examples:
+        - "rustc"
+      
+    - name: "process.runtime.version"
+      type: string
+      requirement: recommended
+      description: "ランタイムのバージョン"
+      examples:
+        - "1.75.0"
+      notes: |
+        - rustc --version から取得可能
+
+# カテゴリ: Host (ホスト)
+# 実行環境のホスト情報
+host:
+  prefix: "host."
+  description: "ホストマシンを識別するための属性"
+  attributes:
+    - name: "host.id"
+      type: string
+      requirement: recommended
+      description: "ホストの一意な識別子"
+      examples:
+        - "fdbf79e8af94cb7f9e8df36789187052"
+      notes: |
+        - クラウド環境ではインスタンスID
+        - オンプレミスではマシンID (/etc/machine-id など)
+      
+    - name: "host.name"
+      type: string
+      requirement: recommended
+      description: "ホスト名"
+      examples:
+        - "opentelemetry-test"
+      notes: |
+        - hostname コマンドの出力
+        - gethostname() システムコールで取得
+      
+    - name: "host.type"
+      type: string
+      requirement: recommended
+      description: "ホストのタイプ"
+      examples:
+        - "n1-standard-1"
+        - "t2.micro"
+      notes: |
+        - クラウド環境ではインスタンスタイプ
+      
+    - name: "host.arch"
+      type: string
+      requirement: recommended
+      description: "ホストのCPUアーキテクチャ"
+      examples:
+        - "amd64"
+        - "arm64"
+      allowed_values:
+        - amd64
+        - arm32
+        - arm64
+        - ia64
+        - ppc32
+        - ppc64
+        - s390x
+        - x86
+      notes: |
+        - std::env::consts::ARCH で取得
+      
+    - name: "host.image.name"
+      type: string
+      requirement: optional
+      description: "VMイメージまたはOSイメージの名前"
+      examples:
+        - "ubuntu-20.04-lts"
+      
+    - name: "host.image.id"
+      type: string
+      requirement: optional
+      description: "VMイメージまたはOSイメージのID"
+      examples:
+        - "ami-07b068f843ec78e72"
+      
+    - name: "host.image.version"
+      type: string
+      requirement: optional
+      description: "VMイメージまたはOSイメージのバージョン"
+      examples:
+        - "20.04"
+
+# カテゴリ: Operating System (OS)
+# オペレーティングシステムの情報
+os:
+  prefix: "os."
+  description: "オペレーティングシステムを識別するための属性"
+  attributes:
+    - name: "os.type"
+      type: string
+      requirement: required
+      description: "オペレーティングシステムのタイプ"
+      examples:
+        - "linux"
+        - "darwin"
+        - "windows"
+      allowed_values:
+        - windows
+        - linux
+        - darwin
+        - freebsd
+        - netbsd
+        - openbsd
+        - dragonflybsd
+        - hpux
+        - aix
+        - solaris
+        - z_os
+      notes: |
+        - std::env::consts::OS で取得
+      
+    - name: "os.description"
+      type: string
+      requirement: recommended
+      description: "人間が読める形式のOS情報"
+      examples:
+        - "Ubuntu 20.04.3 LTS"
+        - "Microsoft Windows 10 Enterprise"
+      notes: |
+        - Linux: /etc/os-release の PRETTY_NAME
+        - macOS: sw_vers の出力
+        - Windows: レジストリから取得
+      
+    - name: "os.name"
+      type: string
+      requirement: recommended
+      description: "OS名(ベンダー固有のバージョン情報なし)"
+      examples:
+        - "Ubuntu"
+        - "Windows"
+        - "macOS"
+      
+    - name: "os.version"
+      type: string
+      requirement: recommended
+      description: "OSのバージョン"
+      examples:
+        - "20.04"
+        - "10.0.19041"
+
+# カテゴリ: Container (コンテナ)
+# コンテナ環境の情報
+container:
+  prefix: "container."
+  description: "コンテナを識別するための属性"
+  attributes:
+    - name: "container.id"
+      type: string
+      requirement: recommended
+      description: "コンテナID"
+      examples:
+        - "71c7656ec7ab42a18f2e3f5f6c8f5f3c3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+      notes: |
+        - Docker: コンテナID (docker inspect で取得)
+        - Kubernetes: コンテナID
+      
+    - name: "container.name"
+      type: string
+      requirement: recommended
+      description: "コンテナ名"
+      examples:
+        - "opentelemetry-autoconf"
+      
+    - name: "container.runtime"
+      type: string
+      requirement: recommended
+      description: "コンテナランタイム"
+      examples:
+        - "docker"
+        - "containerd"
+        - "rkt"
+      
+    - name: "container.image.name"
+      type: string
+      requirement: recommended
+      description: "コンテナイメージ名"
+      examples:
+        - "gcr.io/opentelemetry/operator"
+      
+    - name: "container.image.tag"
+      type: string
+      requirement: recommended
+      description: "コンテナイメージタグ"
+      examples:
+        - "0.1"
+      
+    - name: "container.image.id"
+      type: string
+      requirement: optional
+      description: "コンテナイメージID"
+      examples:
+        - "sha256:19c92d0a00d1b66d897bceaa7319bee0dd38a10a851c60bcec9474aa3f01e50f"
+
+# カテゴリ: Kubernetes
+# Kubernetes環境の情報
+kubernetes:
+  prefix: "k8s."
+  description: "Kubernetesリソースを識別するための属性"
+  attributes:
+    - name: "k8s.cluster.name"
+      type: string
+      requirement: recommended
+      description: "Kubernetesクラスタ名"
+      examples:
+        - "opentelemetry-cluster"
+      
+    - name: "k8s.namespace.name"
+      type: string
+      requirement: recommended
+      description: "Kubernetes名前空間"
+      examples:
+        - "default"
+        - "kube-system"
+      
+    - name: "k8s.pod.name"
+      type: string
+      requirement: recommended
+      description: "PodName"
+      examples:
+        - "opentelemetry-pod-autoconf"
+      notes: |
+        - 環境変数から取得可能 (Downward API使用)
+      
+    - name: "k8s.pod.uid"
+      type: string
+      requirement: recommended
+      description: "Pod UID"
+      examples:
+        - "275ecb36-5aa8-4c2a-9c47-d8bb681b9aff"
+      
+    - name: "k8s.deployment.name"
+      type: string
+      requirement: recommended
+      description: "Deployment名"
+      examples:
+        - "opentelemetry"
+      
+    - name: "k8s.replicaset.name"
+      type: string
+      requirement: optional
+      description: "ReplicaSet名"
+      examples:
+        - "opentelemetry-6d5d4c8d9f"
+      
+    - name: "k8s.statefulset.name"
+      type: string
+      requirement: optional
+      description: "StatefulSet名"
+      examples:
+        - "opentelemetry"
+      
+    - name: "k8s.daemonset.name"
+      type: string
+      requirement: optional
+      description: "DaemonSet名"
+      examples:
+        - "opentelemetry"
+      
+    - name: "k8s.job.name"
+      type: string
+      requirement: optional
+      description: "Job名"
+      examples:
+        - "opentelemetry"
+      
+    - name: "k8s.cronjob.name"
+      type: string
+      requirement: optional
+      description: "CronJob名"
+      examples:
+        - "opentelemetry"
+      
+    - name: "k8s.node.name"
+      type: string
+      requirement: recommended
+      description: "Node名"
+      examples:
+        - "node-1"
+
+# カテゴリ: Cloud (クラウド)
+# クラウドプロバイダーの情報
+cloud:
+  prefix: "cloud."
+  description: "クラウド環境を識別するための属性"
+  attributes:
+    - name: "cloud.provider"
+      type: string
+      requirement: required
+      description: "クラウドプロバイダー"
+      examples:
+        - "aws"
+        - "gcp"
+        - "azure"
+      allowed_values:
+        - alibaba_cloud
+        - aws
+        - azure
+        - gcp
+        - heroku
+        - ibm_cloud
+        - tencent_cloud
+      
+    - name: "cloud.account.id"
+      type: string
+      requirement: recommended
+      description: "クラウドアカウントID"
+      examples:
+        - "111111111111"
+        - "opentelemetry"
+      notes: |
+        - AWS: アカウントID
+        - GCP: プロジェクトID
+        - Azure: サブスクリプションID
+      
+    - name: "cloud.region"
+      type: string
+      requirement: recommended
+      description: "クラウドリージョン"
+      examples:
+        - "us-east-1"
+        - "asia-northeast1"
+      
+    - name: "cloud.availability_zone"
+      type: string
+      requirement: optional
+      description: "アベイラビリティゾーン"
+      examples:
+        - "us-east-1c"
+      
+    - name: "cloud.platform"
+      type: string
+      requirement: recommended
+      description: "クラウドプラットフォーム"
+      examples:
+        - "aws_ec2"
+        - "gcp_compute_engine"
+        - "azure_vm"
+      allowed_values:
+        - aws_ec2
+        - aws_ecs
+        - aws_eks
+        - aws_lambda
+        - aws_elastic_beanstalk
+        - aws_app_runner
+        - gcp_compute_engine
+        - gcp_cloud_run
+        - gcp_kubernetes_engine
+        - gcp_cloud_functions
+        - gcp_app_engine
+        - azure_vm
+        - azure_container_instances
+        - azure_aks
+        - azure_functions
+        - azure_app_service
+
+# カテゴリ: Deployment Environment (デプロイ環境)
+# デプロイメント環境の情報
+deployment:
+  prefix: "deployment."
+  description: "デプロイメント環境を識別するための属性"
+  attributes:
+    - name: "deployment.environment"
+      type: string
+      requirement: recommended
+      description: "デプロイメント環境名"
+      examples:
+        - "production"
+        - "staging"
+        - "development"
+      notes: |
+        - 環境変数 OTEL_RESOURCE_ATTRIBUTES で設定可能
+        - 環境を区別するための重要な属性
+
+# 実装ノート
+implementation_notes: |
+  ## Rustでのリソース属性の実装
+  
+  ### 基本的な実装パターン
+  
+  ```rust
+  use opentelemetry::sdk::Resource;
+  use opentelemetry::KeyValue;
+  
+  fn create_resource() -> Resource {
+      Resource::new(vec![
+          KeyValue::new("service.name", env::var("OTEL_SERVICE_NAME").unwrap_or_else(|_| "unknown_service".to_string())),
+          KeyValue::new("service.version", env!("CARGO_PKG_VERSION")),
+          KeyValue::new("telemetry.sdk.name", "opentelemetry"),
+          KeyValue::new("telemetry.sdk.language", "rust"),
+          KeyValue::new("telemetry.sdk.version", env!("CARGO_PKG_VERSION")),
+          KeyValue::new("process.pid", std::process::id() as i64),
+          KeyValue::new("os.type", std::env::consts::OS),
+          KeyValue::new("host.arch", std::env::consts::ARCH),
+      ])
+  }
+  ```
+  
+  ### 自動検出の実装
+  
+  1. **環境変数からの取得**
+     - OTEL_SERVICE_NAME
+     - OTEL_RESOURCE_ATTRIBUTES
+     - Kubernetes Downward API (K8S_POD_NAME, K8S_NAMESPACE_NAME など)
+  
+  2. **システム情報の取得**
+     - sysinfo クレートを使用してホスト情報を取得
+     - hostname クレートでホスト名を取得
+  
+  3. **クラウド環境の検出**
+     - メタデータAPIを使用 (AWS, GCP, Azure)
+     - 環境変数からの推測
+  
+  ### 優先順位
+  
+  1. 明示的に設定された値
+  2. 環境変数
+  3. 自動検出
+  4. デフォルト値

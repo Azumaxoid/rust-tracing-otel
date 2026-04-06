@@ -1,0 +1,961 @@
+# OpenTelemetry Metrics Semantic Conventions
+# Version: 1.40.0
+# メトリクス属性は、測定値に関連するコンテキストを提供します
+
+version: "1.40.0"
+type: metrics_attributes
+
+# メトリクスの概要
+overview:
+  description: |
+    メトリクスセマンティックコンベンションは、測定値に一貫した意味を持たせるための
+    標準的な属性とメトリクス名を定義します。
+  
+  metric_types:
+    - name: "Counter"
+      description: "単調増加する累積値(例: リクエスト数)"
+    - name: "UpDownCounter"
+      description: "増減する累積値(例: アクティブな接続数)"
+    - name: "Histogram"
+      description: "値の分布(例: レイテンシ)"
+    - name: "Gauge"
+      description: "特定時点の値(例: メモリ使用量)"
+  
+  important_notes:
+    - "高カーディナリティの属性は避ける(メトリクスストレージに影響)"
+    - "集約可能な属性を使用する"
+    - "メトリクス名は明確で一貫性のある命名規則に従う"
+
+# カテゴリ: HTTP Metrics (HTTPメトリクス)
+# HTTPサーバー・クライアントのメトリクス
+http_metrics:
+  description: "HTTPリクエスト/レスポンスに関するメトリクス"
+  
+  # HTTPサーバーメトリクス
+  server:
+    - name: "http.server.request.duration"
+      type: "Histogram"
+      unit: "s"
+      description: "HTTPサーバーリクエストの処理時間"
+      stability: "stable"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+          description: "HTTPリクエストメソッド"
+          examples:
+            - "GET"
+            - "POST"
+          notes: |
+            - カスタムメソッドは "_OTHER" として集約
+        
+        - name: "http.response.status_code"
+          type: int
+          requirement: conditional
+          description: "HTTPレスポンスステータスコード"
+          examples:
+            - 200
+            - 404
+            - 500
+          notes: |
+            - レスポンスが返された場合に設定
+        
+        - name: "http.route"
+          type: string
+          requirement: conditional
+          description: "HTTPルートパターン"
+          examples:
+            - "/api/users/{id}"
+            - "/products/{category}"
+          notes: |
+            - パスパラメータはプレースホルダーを使用
+            - 高カーディナリティを避けるため、実際のパス値ではなくパターンを使用
+        
+        - name: "server.address"
+          type: string
+          requirement: recommended
+          description: "サーバーのホスト名またはIPアドレス"
+          examples:
+            - "api.example.com"
+        
+        - name: "server.port"
+          type: int
+          requirement: conditional
+          description: "サーバーのポート番号"
+          examples:
+            - 8080
+            - 443
+        
+        - name: "url.scheme"
+          type: string
+          requirement: recommended
+          description: "URLスキーム"
+          examples:
+            - "http"
+            - "https"
+        
+        - name: "network.protocol.version"
+          type: string
+          requirement: recommended
+          description: "HTTPプロトコルバージョン"
+          examples:
+            - "1.1"
+            - "2"
+            - "3"
+      
+      notes: |
+        - バケット境界の推奨: [0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10]
+    
+    - name: "http.server.active_requests"
+      type: "UpDownCounter"
+      unit: "{request}"
+      description: "アクティブなHTTPサーバーリクエスト数"
+      stability: "experimental"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "server.address"
+          type: string
+          requirement: recommended
+        - name: "server.port"
+          type: int
+          requirement: conditional
+        - name: "url.scheme"
+          type: string
+          requirement: recommended
+    
+    - name: "http.server.request.body.size"
+      type: "Histogram"
+      unit: "By"
+      description: "HTTPリクエストボディのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "http.response.status_code"
+          type: int
+          requirement: conditional
+        - name: "http.route"
+          type: string
+          requirement: conditional
+      notes: |
+        - バケット境界の推奨: [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000]
+    
+    - name: "http.server.response.body.size"
+      type: "Histogram"
+      unit: "By"
+      description: "HTTPレスポンスボディのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "http.response.status_code"
+          type: int
+          requirement: conditional
+        - name: "http.route"
+          type: string
+          requirement: conditional
+  
+  # HTTPクライアントメトリクス
+  client:
+    - name: "http.client.request.duration"
+      type: "Histogram"
+      unit: "s"
+      description: "HTTPクライアントリクエストの処理時間"
+      stability: "stable"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "http.response.status_code"
+          type: int
+          requirement: conditional
+        - name: "server.address"
+          type: string
+          requirement: required
+        - name: "server.port"
+          type: int
+          requirement: conditional
+        - name: "url.scheme"
+          type: string
+          requirement: recommended
+        - name: "network.protocol.version"
+          type: string
+          requirement: recommended
+    
+    - name: "http.client.request.body.size"
+      type: "Histogram"
+      unit: "By"
+      description: "HTTPクライアントリクエストボディのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "server.address"
+          type: string
+          requirement: required
+    
+    - name: "http.client.response.body.size"
+      type: "Histogram"
+      unit: "By"
+      description: "HTTPクライアントレスポンスボディのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "http.request.method"
+          type: string
+          requirement: required
+        - name: "http.response.status_code"
+          type: int
+          requirement: conditional
+        - name: "server.address"
+          type: string
+          requirement: required
+
+# カテゴリ: Database Metrics (データベースメトリクス)
+# データベースクライアントのメトリクス
+database_metrics:
+  description: "データベース操作に関するメトリクス"
+  
+  client:
+    - name: "db.client.operation.duration"
+      type: "Histogram"
+      unit: "s"
+      description: "データベース操作の処理時間"
+      stability: "experimental"
+      attributes:
+        - name: "db.system"
+          type: string
+          requirement: required
+          description: "データベース管理システムの識別子"
+          examples:
+            - "postgresql"
+            - "mysql"
+            - "redis"
+        
+        - name: "db.operation"
+          type: string
+          requirement: conditional
+          description: "実行されたデータベース操作"
+          examples:
+            - "SELECT"
+            - "INSERT"
+            - "UPDATE"
+            - "DELETE"
+            - "GET"
+            - "SET"
+          notes: |
+            - 高カーディナリティを避けるため、操作タイプのみ記録
+            - 具体的なクエリは記録しない
+        
+        - name: "db.name"
+          type: string
+          requirement: conditional
+          description: "データベース名"
+          examples:
+            - "customers"
+            - "orders"
+        
+        - name: "db.sql.table"
+          type: string
+          requirement: conditional
+          description: "アクセスされたテーブル名"
+          examples:
+            - "users"
+            - "products"
+          notes: |
+            - SQL操作の場合に設定
+            - 複数テーブルの場合は主要なテーブルを記録
+        
+        - name: "server.address"
+          type: string
+          requirement: required
+          description: "データベースサーバーのホスト名またはIPアドレス"
+          examples:
+            - "db.example.com"
+        
+        - name: "server.port"
+          type: int
+          requirement: conditional
+          description: "データベースサーバーのポート番号"
+          examples:
+            - 5432
+            - 3306
+        
+        - name: "error.type"
+          type: string
+          requirement: conditional
+          description: "エラータイプ(エラー発生時)"
+          examples:
+            - "timeout"
+            - "connection_error"
+      
+      notes: |
+        - バケット境界の推奨: [0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 10]
+    
+    - name: "db.client.connections.usage"
+      type: "UpDownCounter"
+      unit: "{connection}"
+      description: "アクティブなデータベース接続数"
+      stability: "experimental"
+      attributes:
+        - name: "db.system"
+          type: string
+          requirement: required
+        - name: "server.address"
+          type: string
+          requirement: required
+        - name: "server.port"
+          type: int
+          requirement: conditional
+        - name: "db.connection.state"
+          type: string
+          requirement: required
+          description: "接続の状態"
+          examples:
+            - "idle"
+            - "used"
+    
+    - name: "db.client.connections.idle.max"
+      type: "UpDownCounter"
+      unit: "{connection}"
+      description: "アイドル接続の最大数"
+      stability: "experimental"
+      attributes:
+        - name: "db.system"
+          type: string
+          requirement: required
+        - name: "server.address"
+          type: string
+          requirement: required
+    
+    - name: "db.client.connections.max"
+      type: "UpDownCounter"
+      unit: "{connection}"
+      description: "接続プールの最大接続数"
+      stability: "experimental"
+      attributes:
+        - name: "db.system"
+          type: string
+          requirement: required
+        - name: "server.address"
+          type: string
+          requirement: required
+
+# カテゴリ: RPC Metrics (RPCメトリクス)
+# RPC/gRPCのメトリクス
+rpc_metrics:
+  description: "RPC/gRPC操作に関するメトリクス"
+  
+  server:
+    - name: "rpc.server.duration"
+      type: "Histogram"
+      unit: "s"
+      description: "RPCサーバーリクエストの処理時間"
+      stability: "experimental"
+      attributes:
+        - name: "rpc.system"
+          type: string
+          requirement: required
+          description: "RPCシステムの識別子"
+          examples:
+            - "grpc"
+            - "java_rmi"
+        
+        - name: "rpc.service"
+          type: string
+          requirement: recommended
+          description: "RPCサービス名"
+          examples:
+            - "myservice.EchoService"
+        
+        - name: "rpc.method"
+          type: string
+          requirement: recommended
+          description: "RPCメソッド名"
+          examples:
+            - "Echo"
+        
+        - name: "rpc.grpc.status_code"
+          type: int
+          requirement: conditional
+          description: "gRPCステータスコード"
+          examples:
+            - 0  # OK
+            - 1  # CANCELLED
+            - 2  # UNKNOWN
+          notes: |
+            - gRPC操作の場合に設定
+        
+        - name: "server.address"
+          type: string
+          requirement: recommended
+        
+        - name: "server.port"
+          type: int
+          requirement: conditional
+    
+    - name: "rpc.server.request.size"
+      type: "Histogram"
+      unit: "By"
+      description: "RPCリクエストメッセージのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "rpc.system"
+          type: string
+          requirement: required
+        - name: "rpc.service"
+          type: string
+          requirement: recommended
+        - name: "rpc.method"
+          type: string
+          requirement: recommended
+    
+    - name: "rpc.server.response.size"
+      type: "Histogram"
+      unit: "By"
+      description: "RPCレスポンスメッセージのサイズ"
+      stability: "experimental"
+      attributes:
+        - name: "rpc.system"
+          type: string
+          requirement: required
+        - name: "rpc.service"
+          type: string
+          requirement: recommended
+        - name: "rpc.method"
+          type: string
+          requirement: recommended
+  
+  client:
+    - name: "rpc.client.duration"
+      type: "Histogram"
+      unit: "s"
+      description: "RPCクライアントリクエストの処理時間"
+      stability: "experimental"
+      attributes:
+        - name: "rpc.system"
+          type: string
+          requirement: required
+        - name: "rpc.service"
+          type: string
+          requirement: recommended
+        - name: "rpc.method"
+          type: string
+          requirement: recommended
+        - name: "server.address"
+          type: string
+          requirement: required
+        - name: "server.port"
+          type: int
+          requirement: conditional
+        - name: "rpc.grpc.status_code"
+          type: int
+          requirement: conditional
+
+# カテゴリ: System Metrics (システムメトリクス)
+# システムリソースのメトリクス
+system_metrics:
+  description: "システムリソースに関するメトリクス"
+  
+  # CPU
+  cpu:
+    - name: "system.cpu.utilization"
+      type: "Gauge"
+      unit: "1"
+      description: "CPU使用率(0-1の範囲)"
+      stability: "experimental"
+      attributes:
+        - name: "cpu.mode"
+          type: string
+          requirement: recommended
+          description: "CPUモード"
+          examples:
+            - "user"
+            - "system"
+            - "idle"
+            - "iowait"
+        
+        - name: "cpu"
+          type: string
+          requirement: optional
+          description: "CPU番号"
+          examples:
+            - "0"
+            - "1"
+    
+    - name: "system.cpu.time"
+      type: "Counter"
+      unit: "s"
+      description: "CPU時間の累積"
+      stability: "experimental"
+      attributes:
+        - name: "cpu.mode"
+          type: string
+          requirement: recommended
+        - name: "cpu"
+          type: string
+          requirement: optional
+  
+  # メモリ
+  memory:
+    - name: "system.memory.usage"
+      type: "UpDownCounter"
+      unit: "By"
+      description: "メモリ使用量"
+      stability: "experimental"
+      attributes:
+        - name: "memory.state"
+          type: string
+          requirement: recommended
+          description: "メモリの状態"
+          examples:
+            - "used"
+            - "free"
+            - "cached"
+            - "buffered"
+    
+    - name: "system.memory.utilization"
+      type: "Gauge"
+      unit: "1"
+      description: "メモリ使用率(0-1の範囲)"
+      stability: "experimental"
+      attributes:
+        - name: "memory.state"
+          type: string
+          requirement: recommended
+  
+  # ネットワーク
+  network:
+    - name: "system.network.io"
+      type: "Counter"
+      unit: "By"
+      description: "ネットワークI/Oの累積バイト数"
+      stability: "experimental"
+      attributes:
+        - name: "network.io.direction"
+          type: string
+          requirement: required
+          description: "I/Oの方向"
+          examples:
+            - "transmit"
+            - "receive"
+        
+        - name: "network.interface.name"
+          type: string
+          requirement: recommended
+          description: "ネットワークインターフェース名"
+          examples:
+            - "eth0"
+            - "lo"
+    
+    - name: "system.network.packets"
+      type: "Counter"
+      unit: "{packet}"
+      description: "ネットワークパケット数の累積"
+      stability: "experimental"
+      attributes:
+        - name: "network.io.direction"
+          type: string
+          requirement: required
+        - name: "network.interface.name"
+          type: string
+          requirement: recommended
+    
+    - name: "system.network.errors"
+      type: "Counter"
+      unit: "{error}"
+      description: "ネットワークエラー数の累積"
+      stability: "experimental"
+      attributes:
+        - name: "network.io.direction"
+          type: string
+          requirement: required
+        - name: "network.interface.name"
+          type: string
+          requirement: recommended
+  
+  # ディスク
+  disk:
+    - name: "system.disk.io"
+      type: "Counter"
+      unit: "By"
+      description: "ディスクI/Oの累積バイト数"
+      stability: "experimental"
+      attributes:
+        - name: "disk.io.direction"
+          type: string
+          requirement: required
+          description: "I/Oの方向"
+          examples:
+            - "read"
+            - "write"
+        
+        - name: "disk.device.name"
+          type: string
+          requirement: recommended
+          description: "ディスクデバイス名"
+          examples:
+            - "sda"
+            - "nvme0n1"
+    
+    - name: "system.disk.operations"
+      type: "Counter"
+      unit: "{operation}"
+      description: "ディスク操作数の累積"
+      stability: "experimental"
+      attributes:
+        - name: "disk.io.direction"
+          type: string
+          requirement: required
+        - name: "disk.device.name"
+          type: string
+          requirement: recommended
+    
+    - name: "system.filesystem.usage"
+      type: "UpDownCounter"
+      unit: "By"
+      description: "ファイルシステムの使用量"
+      stability: "experimental"
+      attributes:
+        - name: "filesystem.state"
+          type: string
+          requirement: recommended
+          description: "ファイルシステムの状態"
+          examples:
+            - "used"
+            - "free"
+            - "reserved"
+        
+        - name: "filesystem.type"
+          type: string
+          requirement: recommended
+          description: "ファイルシステムのタイプ"
+          examples:
+            - "ext4"
+            - "xfs"
+            - "tmpfs"
+        
+        - name: "filesystem.mount_point"
+          type: string
+          requirement: recommended
+          description: "マウントポイント"
+          examples:
+            - "/"
+            - "/home"
+    
+    - name: "system.filesystem.utilization"
+      type: "Gauge"
+      unit: "1"
+      description: "ファイルシステムの使用率(0-1の範囲)"
+      stability: "experimental"
+      attributes:
+        - name: "filesystem.type"
+          type: string
+          requirement: recommended
+        - name: "filesystem.mount_point"
+          type: string
+          requirement: recommended
+
+# カテゴリ: Runtime Metrics (ランタイムメトリクス)
+# Rustランタイムのメトリクス
+runtime_metrics:
+  description: "Rustランタイムに関するメトリクス"
+  
+  # プロセスメトリクス
+  process:
+    - name: "process.runtime.memory.usage"
+      type: "UpDownCounter"
+      unit: "By"
+      description: "プロセスのメモリ使用量"
+      stability: "experimental"
+      attributes:
+        - name: "memory.type"
+          type: string
+          requirement: recommended
+          description: "メモリのタイプ"
+          examples:
+            - "heap"
+            - "rss"
+            - "virtual"
+    
+    - name: "process.runtime.cpu.time"
+      type: "Counter"
+      unit: "s"
+      description: "プロセスのCPU時間の累積"
+      stability: "experimental"
+      attributes:
+        - name: "cpu.mode"
+          type: string
+          requirement: recommended
+          examples:
+            - "user"
+            - "system"
+    
+    - name: "process.runtime.thread.count"
+      type: "UpDownCounter"
+      unit: "{thread}"
+      description: "プロセスのスレッド数"
+      stability: "experimental"
+      attributes: []
+  
+  # Tokioランタイムメトリクス(非同期ランタイム)
+  tokio:
+    - name: "runtime.tokio.workers.count"
+      type: "UpDownCounter"
+      unit: "{worker}"
+      description: "Tokioワーカースレッド数"
+      stability: "experimental"
+      attributes: []
+    
+    - name: "runtime.tokio.tasks.count"
+      type: "UpDownCounter"
+      unit: "{task}"
+      description: "アクティブなTokioタスク数"
+      stability: "experimental"
+      attributes:
+        - name: "task.state"
+          type: string
+          requirement: recommended
+          examples:
+            - "active"
+            - "idle"
+    
+    - name: "runtime.tokio.blocking_threads.count"
+      type: "UpDownCounter"
+      unit: "{thread}"
+      description: "ブロッキングスレッド数"
+      stability: "experimental"
+      attributes: []
+
+# メトリクスの命名規則
+naming_conventions:
+  description: "メトリクス名の命名規則"
+  rules:
+    - rule: "小文字のスネークケースを使用"
+      examples:
+        - "http.server.request.duration"
+        - "db.client.operation.duration"
+    
+    - rule: "名前空間をドット区切りで表現"
+      pattern: "{namespace}.{component}.{metric_name}"
+      examples:
+        - "http.server.request.duration"
+        - "system.cpu.utilization"
+    
+    - rule: "単位を明確にする"
+      notes: |
+        - 時間: s (秒), ms (ミリ秒)
+        - バイト: By
+        - パーセント: 1 (0-1の範囲)
+        - カウント: {unit} (例: {request}, {connection})
+    
+    - rule: "メトリクスタイプに応じた命名"
+      patterns:
+        - type: "Counter"
+          suffix: "なし または .total"
+          examples:
+            - "http.server.requests"
+            - "system.network.io"
+        
+        - type: "Histogram"
+          suffix: ".duration または .size"
+          examples:
+            - "http.server.request.duration"
+            - "http.server.request.body.size"
+        
+        - type: "Gauge"
+          suffix: ".utilization または .usage"
+          examples:
+            - "system.cpu.utilization"
+            - "system.memory.usage"
+        
+        - type: "UpDownCounter"
+          suffix: ".count または .usage"
+          examples:
+            - "http.server.active_requests"
+            - "db.client.connections.usage"
+
+# 高カーディナリティの回避
+cardinality_guidelines:
+  description: "メトリクスの高カーディナリティを避けるためのガイドライン"
+  
+  avoid:
+    - attribute: "ユーザーID"
+      reason: "数百万の一意な値を持つ可能性がある"
+      alternative: "ユーザーロールやユーザータイプを使用"
+    
+    - attribute: "セッションID"
+      reason: "各セッションで一意"
+      alternative: "セッション状態やセッションタイプを使用"
+    
+    - attribute: "リクエストID"
+      reason: "各リクエストで一意"
+      alternative: "使用しない、またはトレースで追跡"
+    
+    - attribute: "完全なURL"
+      reason: "クエリパラメータで無限の組み合わせ"
+      alternative: "URLパターン(http.route)を使用"
+    
+    - attribute: "IPアドレス"
+      reason: "多数の一意な値"
+      alternative: "IPアドレス範囲やリージョンを使用"
+  
+  best_practices:
+    - "属性値の数を制限(推奨: 100未満)"
+    - "列挙型の値を使用"
+    - "パターンやカテゴリに集約"
+    - "動的な値は避ける"
+
+# 実装ノート
+implementation_notes: |
+  ## Rustでのメトリクス実装
+  
+  ### opentelemetry-rust の使用
+  
+  ```rust
+  use opentelemetry::metrics::{Counter, Histogram, Meter};
+  use opentelemetry::KeyValue;
+  
+  // メーターの取得
+  let meter = opentelemetry::global::meter("my-service");
+  
+  // Counterの作成
+  let request_counter = meter
+      .u64_counter("http.server.requests")
+      .with_description("Total number of HTTP requests")
+      .with_unit("{request}")
+      .init();
+  
+  // Histogramの作成
+  let duration_histogram = meter
+      .f64_histogram("http.server.request.duration")
+      .with_description("HTTP request duration")
+      .with_unit("s")
+      .init();
+  
+  // メトリクスの記録
+  request_counter.add(
+      1,
+      &[
+          KeyValue::new("http.request.method", "GET"),
+          KeyValue::new("http.response.status_code", 200),
+          KeyValue::new("http.route", "/api/users"),
+      ],
+  );
+  
+  duration_histogram.record(
+      0.123,
+      &[
+          KeyValue::new("http.request.method", "GET"),
+          KeyValue::new("http.response.status_code", 200),
+      ],
+  );
+  ```
+  
+  ### tracing との統合
+  
+  ```rust
+  use tracing::{info_span, Instrument};
+  
+  async fn handle_request() {
+      let start = std::time::Instant::now();
+      
+      // リクエスト処理
+      let result = process_request().await;
+      
+      let duration = start.elapsed().as_secs_f64();
+      
+      // メトリクスを記録
+      duration_histogram.record(
+          duration,
+          &[
+              KeyValue::new("http.request.method", "GET"),
+              KeyValue::new("http.response.status_code", 200),
+          ],
+      );
+  }
+  ```
+  
+  ### システムメトリクスの収集
+  
+  ```rust
+  use sysinfo::{System, SystemExt};
+  
+  fn collect_system_metrics(meter: &Meter) {
+      let mut system = System::new_all();
+      system.refresh_all();
+      
+      // CPU使用率
+      let cpu_gauge = meter
+          .f64_observable_gauge("system.cpu.utilization")
+          .with_description("CPU utilization")
+          .with_unit("1")
+          .init();
+      
+      // メモリ使用量
+      let memory_gauge = meter
+          .u64_observable_gauge("system.memory.usage")
+          .with_description("Memory usage")
+          .with_unit("By")
+          .init();
+      
+      // 定期的に更新
+      tokio::spawn(async move {
+          let mut interval = tokio::time::interval(Duration::from_secs(10));
+          loop {
+              interval.tick().await;
+              system.refresh_all();
+              
+              // メトリクスを更新
+              // ...
+          }
+      });
+  }
+  ```
+  
+  ### メトリクスのエクスポート
+  
+  ```rust
+  use opentelemetry_otlp::WithExportConfig;
+  use opentelemetry::sdk::metrics::MeterProvider;
+  
+  fn init_metrics() -> MeterProvider {
+      let exporter = opentelemetry_otlp::new_exporter()
+          .tonic()
+          .with_endpoint("http://localhost:4317");
+      
+      let provider = opentelemetry_otlp::new_pipeline()
+          .metrics(opentelemetry::runtime::Tokio)
+          .with_exporter(exporter)
+          .with_period(std::time::Duration::from_secs(10))
+          .build()
+          .expect("Failed to create meter provider");
+      
+      opentelemetry::global::set_meter_provider(provider.clone());
+      
+      provider
+  }
+  ```
+  
+  ### パフォーマンスの考慮事項
+  
+  1. **属性の再利用**
+     ```rust
+     // 属性を事前に作成して再利用
+     let common_attrs = vec![
+         KeyValue::new("service.name", "my-service"),
+         KeyValue::new("deployment.environment", "production"),
+     ];
+     ```
+  
+  2. **バッチ処理**
+     - メトリクスは自動的にバッチ処理される
+     - エクスポート間隔を適切に設定(推奨: 10-60秒)
+  
+  3. **サンプリング**
+     - 高頻度のメトリクスはサンプリングを検討
+     - ただし、メトリクスは通常集約されるため、トレースほど重要ではない

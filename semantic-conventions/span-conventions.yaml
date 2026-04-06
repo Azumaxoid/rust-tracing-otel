@@ -1,0 +1,1371 @@
+# OpenTelemetry Span Semantic Conventions
+# Version: 1.40.0
+# スパン属性は、トレースのスパン(操作単位)に付与する属性を定義します
+
+version: "1.40.0"
+type: span_attributes
+
+# カテゴリ: General Attributes (一般属性)
+# あらゆる種類の操作に使用できる汎用属性
+general:
+  description: "あらゆる種類の操作に使用できる汎用スパン属性"
+  attributes:
+    - name: "error.type"
+      type: string
+      requirement: conditional
+      description: "エラーのタイプを記述。エラーが発生した場合に設定"
+      examples:
+        - "timeout"
+        - "java.net.UnknownHostException"
+        - "server_certificate_invalid"
+        - "500"
+      notes: |
+        - エラーが発生した場合に設定
+        - 例外クラス名、エラーコード、エラータイプなど
+        - Rustでの実装: Error::type_id() や Display実装を使用
+    
+    - name: "exception.type"
+      type: string
+      requirement: conditional
+      description: "例外のタイプ(クラス名)"
+      examples:
+        - "std::io::Error"
+        - "CustomError"
+      notes: |
+        - exception イベントを記録する際に使用
+        - Rustでは type_name::<E>() で取得
+    
+    - name: "exception.message"
+      type: string
+      requirement: conditional
+      description: "例外メッセージ"
+      examples:
+        - "Connection refused"
+        - "File not found"
+      notes: |
+        - exception イベントを記録する際に使用
+        - Error::to_string() で取得
+    
+    - name: "exception.stacktrace"
+      type: string
+      requirement: optional
+      description: "例外のスタックトレース"
+      examples:
+        - "at main.rs:42\nat lib.rs:123"
+      notes: |
+        - backtrace クレートを使用して取得
+        - 本番環境ではパフォーマンスに注意
+
+# カテゴリ: HTTP (HTTPクライアント・サーバー)
+# HTTPリクエスト/レスポンスに関する属性
+http:
+  description: "HTTPクライアントおよびサーバースパンの属性"
+  
+  # HTTPリクエスト属性
+  request:
+    - name: "http.request.method"
+      type: string
+      requirement: required
+      description: "HTTPリクエストメソッド"
+      examples:
+        - "GET"
+        - "POST"
+        - "PUT"
+      allowed_values:
+        - CONNECT
+        - DELETE
+        - GET
+        - HEAD
+        - OPTIONS
+        - PATCH
+        - POST
+        - PUT
+        - TRACE
+        - _OTHER  # カスタムメソッド
+      notes: |
+        - 大文字で記録
+        - カスタムメソッドの場合は "_OTHER" を使用し、http.request.method_original に元の値を記録
+    
+    - name: "http.request.method_original"
+      type: string
+      requirement: conditional
+      description: "元のHTTPリクエストメソッド(カスタムメソッドの場合)"
+      examples:
+        - "CUSTOM"
+      
+    - name: "http.request.header.<key>"
+      type: string | string[]
+      requirement: optional
+      description: "HTTPリクエストヘッダー"
+      examples:
+        - "http.request.header.content-type: application/json"
+        - "http.request.header.x-forwarded-for: 192.168.1.1"
+      notes: |
+        - ヘッダー名は小文字に正規化
+        - 複数の値がある場合は配列として記録
+        - センシティブな情報(Authorization など)は記録しない
+    
+    - name: "http.request.body.size"
+      type: int
+      requirement: optional
+      description: "HTTPリクエストボディのサイズ(バイト)"
+      examples:
+        - 1024
+      notes: |
+        - Content-Length ヘッダーの値
+  
+  # HTTPレスポンス属性
+  response:
+    - name: "http.response.status_code"
+      type: int
+      requirement: conditional
+      description: "HTTPレスポンスステータスコード"
+      examples:
+        - 200
+        - 404
+        - 500
+      notes: |
+        - レスポンスが返された場合に設定
+        - ステータスコードに基づいてスパンステータスを設定
+    
+    - name: "http.response.header.<key>"
+      type: string | string[]
+      requirement: optional
+      description: "HTTPレスポンスヘッダー"
+      examples:
+        - "http.response.header.content-type: application/json"
+      notes: |
+        - ヘッダー名は小文字に正規化
+    
+    - name: "http.response.body.size"
+      type: int
+      requirement: optional
+      description: "HTTPレスポンスボディのサイズ(バイト)"
+      examples:
+        - 2048
+  
+  # URL属性
+  url:
+    - name: "url.full"
+      type: string
+      requirement: required
+      description: "完全なURL"
+      examples:
+        - "https://www.example.com:8080/path?query=value#fragment"
+      notes: |
+        - クエリパラメータやフラグメントを含む完全なURL
+        - センシティブな情報(パスワードなど)は除外
+    
+    - name: "url.scheme"
+      type: string
+      requirement: required
+      description: "URLスキーム"
+      examples:
+        - "http"
+        - "https"
+    
+    - name: "url.path"
+      type: string
+      requirement: recommended
+      description: "URLパス"
+      examples:
+        - "/api/users"
+        - "/search"
+      notes: |
+        - クエリパラメータを含まない
+    
+    - name: "url.query"
+      type: string
+      requirement: optional
+      description: "URLクエリ文字列"
+      examples:
+        - "query=value&page=1"
+      notes: |
+        - センシティブな情報(トークンなど)は除外
+  
+  # サーバー属性
+  server:
+    - name: "server.address"
+      type: string
+      requirement: required
+      description: "サーバーのホスト名またはIPアドレス"
+      examples:
+        - "www.example.com"
+        - "192.168.1.1"
+    
+    - name: "server.port"
+      type: int
+      requirement: conditional
+      description: "サーバーのポート番号"
+      examples:
+        - 8080
+        - 443
+      notes: |
+        - デフォルトポート(80, 443)以外の場合に設定
+  
+  # クライアント属性
+  client:
+    - name: "client.address"
+      type: string
+      requirement: optional
+      description: "クライアントのIPアドレスまたはホスト名"
+      examples:
+        - "192.168.1.100"
+    
+    - name: "client.port"
+      type: int
+      requirement: optional
+      description: "クライアントのポート番号"
+      examples:
+        - 54321
+  
+  # ネットワーク属性
+  network:
+    - name: "network.protocol.name"
+      type: string
+      requirement: recommended
+      description: "ネットワークプロトコル名"
+      examples:
+        - "http"
+        - "spdy"
+    
+    - name: "network.protocol.version"
+      type: string
+      requirement: recommended
+      description: "ネットワークプロトコルバージョン"
+      examples:
+        - "1.1"
+        - "2"
+        - "3"
+  
+  # ユーザーエージェント
+  user_agent:
+    - name: "user_agent.original"
+      type: string
+      requirement: recommended
+      description: "元のUser-Agentヘッダー"
+      examples:
+        - "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+# カテゴリ: Database (データベース)
+# データベース操作に関する属性
+database:
+  description: "データベースクライアントスパンの属性"
+  attributes:
+    - name: "db.system"
+      type: string
+      requirement: required
+      description: "データベース管理システム(DBMS)の識別子"
+      examples:
+        - "postgresql"
+        - "mysql"
+        - "redis"
+      allowed_values:
+        - other_sql
+        - mssql
+        - mssqlcompact
+        - mysql
+        - oracle
+        - db2
+        - postgresql
+        - redshift
+        - hive
+        - cloudscape
+        - hsqldb
+        - progress
+        - maxdb
+        - hanadb
+        - ingres
+        - firstsql
+        - edb
+        - cache
+        - adabas
+        - firebird
+        - derby
+        - filemaker
+        - informix
+        - instantdb
+        - interbase
+        - mariadb
+        - netezza
+        - pervasive
+        - pointbase
+        - sqlite
+        - sybase
+        - teradata
+        - vertica
+        - h2
+        - coldfusion
+        - cassandra
+        - hbase
+        - mongodb
+        - redis
+        - couchbase
+        - couchdb
+        - cosmosdb
+        - dynamodb
+        - neo4j
+        - geode
+        - elasticsearch
+        - memcached
+        - cockroachdb
+        - opensearch
+        - clickhouse
+        - spanner
+        - trino
+    
+    - name: "db.connection_string"
+      type: string
+      requirement: optional
+      description: "データベース接続文字列"
+      examples:
+        - "Server=shopdb.example.com;Database=ShopDb;Uid=billing_user;Pwd=***"
+      notes: |
+        - パスワードなどのセンシティブな情報は除外
+    
+    - name: "db.user"
+      type: string
+      requirement: optional
+      description: "データベースユーザー名"
+      examples:
+        - "billing_user"
+    
+    - name: "db.name"
+      type: string
+      requirement: conditional
+      description: "データベース名"
+      examples:
+        - "ShopDb"
+        - "customers"
+      notes: |
+        - 該当する場合に設定
+    
+    - name: "db.statement"
+      type: string
+      requirement: recommended
+      description: "実行されたデータベースステートメント"
+      examples:
+        - "SELECT * FROM users WHERE id = ?"
+        - "SET mykey 'value'"
+      notes: |
+        - パラメータ化されたクエリの場合、プレースホルダーを使用
+        - 長いクエリは切り詰める(例: 2048文字まで)
+        - センシティブな情報は除外
+    
+    - name: "db.operation"
+      type: string
+      requirement: conditional
+      description: "実行されたデータベース操作"
+      examples:
+        - "SELECT"
+        - "INSERT"
+        - "UPDATE"
+        - "DELETE"
+        - "GET"
+        - "SET"
+      notes: |
+        - db.statement が設定されていない場合に使用
+    
+    # SQL固有の属性
+    - name: "db.sql.table"
+      type: string
+      requirement: conditional
+      description: "アクセスされたテーブル名"
+      examples:
+        - "users"
+        - "orders"
+      notes: |
+        - SQL操作の場合に設定
+    
+    # NoSQL固有の属性
+    - name: "db.mongodb.collection"
+      type: string
+      requirement: conditional
+      description: "MongoDBコレクション名"
+      examples:
+        - "users"
+    
+    - name: "db.redis.database_index"
+      type: int
+      requirement: conditional
+      description: "Redisデータベースインデックス"
+      examples:
+        - 0
+        - 1
+    
+    # サーバー属性
+    - name: "server.address"
+      type: string
+      requirement: required
+      description: "データベースサーバーのホスト名またはIPアドレス"
+      examples:
+        - "shopdb.example.com"
+        - "192.168.1.10"
+    
+    - name: "server.port"
+      type: int
+      requirement: conditional
+      description: "データベースサーバーのポート番号"
+      examples:
+        - 5432
+        - 3306
+      notes: |
+        - デフォルトポート以外の場合に設定
+
+# カテゴリ: RPC (Remote Procedure Call)
+# RPC/gRPCに関する属性
+rpc:
+  description: "RPCクライアントおよびサーバースパンの属性"
+  attributes:
+    - name: "rpc.system"
+      type: string
+      requirement: required
+      description: "RPCシステムの識別子"
+      examples:
+        - "grpc"
+        - "java_rmi"
+        - "dotnet_wcf"
+      allowed_values:
+        - grpc
+        - java_rmi
+        - dotnet_wcf
+        - apache_dubbo
+        - connect_rpc
+    
+    - name: "rpc.service"
+      type: string
+      requirement: recommended
+      description: "RPCサービス名"
+      examples:
+        - "myservice.EchoService"
+      notes: |
+        - gRPCの場合、完全修飾サービス名
+    
+    - name: "rpc.method"
+      type: string
+      requirement: recommended
+      description: "RPCメソッド名"
+      examples:
+        - "exampleMethod"
+        - "Echo"
+    
+    # gRPC固有の属性
+    - name: "rpc.grpc.status_code"
+      type: int
+      requirement: conditional
+      description: "gRPCステータスコード"
+      examples:
+        - 0  # OK
+        - 1  # CANCELLED
+        - 2  # UNKNOWN
+      allowed_values:
+        - 0   # OK
+        - 1   # CANCELLED
+        - 2   # UNKNOWN
+        - 3   # INVALID_ARGUMENT
+        - 4   # DEADLINE_EXCEEDED
+        - 5   # NOT_FOUND
+        - 6   # ALREADY_EXISTS
+        - 7   # PERMISSION_DENIED
+        - 8   # RESOURCE_EXHAUSTED
+        - 9   # FAILED_PRECONDITION
+        - 10  # ABORTED
+        - 11  # OUT_OF_RANGE
+        - 12  # UNIMPLEMENTED
+        - 13  # INTERNAL
+        - 14  # UNAVAILABLE
+        - 15  # DATA_LOSS
+        - 16  # UNAUTHENTICATED
+      notes: |
+        - gRPC操作の場合に設定
+    
+    - name: "rpc.grpc.request.metadata.<key>"
+      type: string | string[]
+      requirement: optional
+      description: "gRPCリクエストメタデータ"
+      examples:
+        - "rpc.grpc.request.metadata.my-custom-header: value"
+    
+    - name: "rpc.grpc.response.metadata.<key>"
+      type: string | string[]
+      requirement: optional
+      description: "gRPCレスポンスメタデータ"
+      examples:
+        - "rpc.grpc.response.metadata.my-custom-header: value"
+    
+    # サーバー属性
+    - name: "server.address"
+      type: string
+      requirement: required
+      description: "RPCサーバーのホスト名またはIPアドレス"
+      examples:
+        - "rpc.example.com"
+    
+    - name: "server.port"
+      type: int
+      requirement: conditional
+      description: "RPCサーバーのポート番号"
+      examples:
+        - 50051
+
+# カテゴリ: Messaging (メッセージング)
+# メッセージングシステムに関する属性
+messaging:
+  description: "メッセージングシステムスパンの属性"
+  attributes:
+    - name: "messaging.system"
+      type: string
+      requirement: required
+      description: "メッセージングシステムの識別子"
+      examples:
+        - "kafka"
+        - "rabbitmq"
+        - "activemq"
+      allowed_values:
+        - activemq
+        - aws_sqs
+        - azure_eventgrid
+        - azure_eventhubs
+        - azure_servicebus
+        - gcp_pubsub
+        - jms
+        - kafka
+        - rabbitmq
+        - rocketmq
+        - pulsar
+    
+    - name: "messaging.operation"
+      type: string
+      requirement: required
+      description: "メッセージング操作のタイプ"
+      examples:
+        - "publish"
+        - "receive"
+        - "process"
+      allowed_values:
+        - publish
+        - create
+        - receive
+        - process
+        - settle
+    
+    - name: "messaging.destination.name"
+      type: string
+      requirement: required
+      description: "メッセージの送信先名"
+      examples:
+        - "my-topic"
+        - "my-queue"
+      notes: |
+        - Kafka: トピック名
+        - RabbitMQ: キュー名またはエクスチェンジ名
+    
+    - name: "messaging.message.id"
+      type: string
+      requirement: optional
+      description: "メッセージID"
+      examples:
+        - "452a7c7c7c7e4a5f87f7c7c7c7c7c7c7"
+    
+    - name: "messaging.message.conversation_id"
+      type: string
+      requirement: optional
+      description: "会話ID(相関ID)"
+      examples:
+        - "MyConversationId"
+    
+    - name: "messaging.message.payload_size_bytes"
+      type: int
+      requirement: optional
+      description: "メッセージペイロードのサイズ(バイト)"
+      examples:
+        - 1024
+    
+    - name: "messaging.message.payload_compressed_size_bytes"
+      type: int
+      requirement: optional
+      description: "圧縮後のメッセージペイロードのサイズ(バイト)"
+      examples:
+        - 512
+    
+    # Kafka固有の属性
+    - name: "messaging.kafka.message.key"
+      type: string
+      requirement: optional
+      description: "Kafkaメッセージキー"
+      examples:
+        - "user-123"
+    
+    - name: "messaging.kafka.consumer.group"
+      type: string
+      requirement: conditional
+      description: "Kafkaコンシューマーグループ名"
+      examples:
+        - "my-consumer-group"
+      notes: |
+        - コンシューマーの場合に設定
+    
+    - name: "messaging.kafka.destination.partition"
+      type: int
+      requirement: optional
+      description: "Kafkaパーティション番号"
+      examples:
+        - 0
+        - 1
+    
+    - name: "messaging.kafka.message.offset"
+      type: int
+      requirement: optional
+      description: "Kafkaメッセージオフセット"
+      examples:
+        - 123456
+    
+    # RabbitMQ固有の属性
+    - name: "messaging.rabbitmq.destination.routing_key"
+      type: string
+      requirement: conditional
+      description: "RabbitMQルーティングキー"
+      examples:
+        - "user.signup"
+    
+    # サーバー属性
+    - name: "server.address"
+      type: string
+      requirement: required
+      description: "メッセージングシステムのホスト名またはIPアドレス"
+      examples:
+        - "kafka.example.com"
+    
+    - name: "server.port"
+      type: int
+      requirement: conditional
+      description: "メッセージングシステムのポート番号"
+      examples:
+        - 9092
+
+# カテゴリ: FaaS (Function as a Service)
+# サーバーレス関数に関する属性
+faas:
+  description: "FaaS(Function as a Service)スパンの属性"
+  attributes:
+    - name: "faas.trigger"
+      type: string
+      requirement: required
+      description: "関数を起動したトリガーのタイプ"
+      examples:
+        - "http"
+        - "pubsub"
+        - "timer"
+      allowed_values:
+        - datasource
+        - http
+        - pubsub
+        - timer
+        - other
+    
+    - name: "faas.invocation_id"
+      type: string
+      requirement: optional
+      description: "関数の呼び出しID"
+      examples:
+        - "af9d5aa4-a685-4c5f-a22b-444f80b3cc28"
+    
+    - name: "faas.name"
+      type: string
+      requirement: required
+      description: "関数名"
+      examples:
+        - "my-function"
+    
+    - name: "faas.version"
+      type: string
+      requirement: optional
+      description: "関数のバージョン"
+      examples:
+        - "1.0.0"
+        - "$LATEST"
+    
+    # 実行環境属性
+    - name: "faas.instance"
+      type: string
+      requirement: optional
+      description: "関数インスタンスの識別子"
+      examples:
+        - "my-function:instance-0001"
+    
+    - name: "faas.max_memory"
+      type: int
+      requirement: optional
+      description: "関数に割り当てられた最大メモリ(MB)"
+      examples:
+        - 128
+        - 512
+    
+    # トリガー固有の属性
+    - name: "faas.time"
+      type: string
+      requirement: conditional
+      description: "タイマートリガーの時刻(ISO 8601形式)"
+      examples:
+        - "2020-01-23T13:47:06Z"
+      notes: |
+        - faas.trigger が "timer" の場合に設定
+    
+    - name: "faas.cron"
+      type: string
+      requirement: optional
+      description: "cronスケジュール文字列"
+      examples:
+        - "0 0 * * *"
+
+# カテゴリ: Code (コード)
+# コードレベルの属性
+code:
+  description: "コードレベルのスパン属性"
+  attributes:
+    - name: "code.function"
+      type: string
+      requirement: optional
+      description: "関数名"
+      examples:
+        - "process_request"
+        - "handle_message"
+      notes: |
+        - Rustでの実装: stdx::function_name!() マクロなどを使用
+    
+    - name: "code.namespace"
+      type: string
+      requirement: optional
+      description: "名前空間(モジュールパス)"
+      examples:
+        - "my_crate::handlers"
+      notes: |
+        - Rustでの実装: module_path!() マクロを使用
+    
+    - name: "code.filepath"
+      type: string
+      requirement: optional
+      description: "ソースファイルパス"
+      examples:
+        - "src/handlers/mod.rs"
+      notes: |
+        - Rustでの実装: file!() マクロを使用
+    
+    - name: "code.lineno"
+      type: int
+      requirement: optional
+      description: "ソースコードの行番号"
+      examples:
+        - 42
+      notes: |
+        - Rustでの実装: line!() マクロを使用
+    
+    - name: "code.column"
+      type: int
+      requirement: optional
+      description: "ソースコードの列番号"
+      examples:
+        - 16
+      notes: |
+        - Rustでの実装: column!() マクロを使用
+
+# カテゴリ: Thread (スレッド)
+# スレッド情報の属性
+thread:
+  description: "スレッド情報のスパン属性"
+  attributes:
+    - name: "thread.id"
+      type: int
+      requirement: optional
+      description: "スレッドID"
+      examples:
+        - 42
+      notes: |
+        - std::thread::current().id() で取得
+    
+    - name: "thread.name"
+      type: string
+      requirement: optional
+      description: "スレッド名"
+      examples:
+        - "worker-1"
+        - "tokio-runtime-worker"
+      notes: |
+        - std::thread::current().name() で取得
+
+# カテゴリ: Generative AI (生成AI)
+# LLM/生成AIシステムへのリクエストに関する属性
+gen_ai:
+  description: "生成AI/LLMシステムのスパン属性"
+  stability: "experimental"
+  
+  # 基本属性
+  basic:
+    - name: "gen_ai.system"
+      type: string
+      requirement: required
+      description: "生成AIシステムの識別子"
+      examples:
+        - "openai"
+        - "anthropic"
+        - "azure_openai"
+        - "vertex_ai"
+        - "bedrock"
+        - "cohere"
+      notes: |
+        - LLMプロバイダーを識別
+        - 小文字のスネークケースを使用
+    
+    - name: "gen_ai.request.model"
+      type: string
+      requirement: required
+      description: "リクエストで指定されたモデル名"
+      examples:
+        - "gpt-4"
+        - "gpt-3.5-turbo"
+        - "claude-3-opus-20240229"
+        - "claude-3-sonnet-20240229"
+        - "gemini-pro"
+      notes: |
+        - プロバイダーが提供するモデル識別子
+        - バージョン情報を含む
+    
+    - name: "gen_ai.response.model"
+      type: string
+      requirement: recommended
+      description: "実際に使用されたモデル名"
+      examples:
+        - "gpt-4-0613"
+        - "claude-3-opus-20240229"
+      notes: |
+        - レスポンスから取得した実際のモデル
+        - リクエストモデルと異なる場合がある（エイリアス解決後）
+    
+    - name: "gen_ai.operation.name"
+      type: string
+      requirement: recommended
+      description: "実行された操作の名前"
+      examples:
+        - "chat"
+        - "completion"
+        - "embedding"
+        - "image_generation"
+      allowed_values:
+        - chat
+        - completion
+        - embedding
+        - image_generation
+        - text_to_speech
+        - speech_to_text
+      notes: |
+        - 実行されたAI操作のタイプ
+  
+  # リクエストパラメータ
+  request:
+    - name: "gen_ai.request.max_tokens"
+      type: int
+      requirement: recommended
+      description: "生成する最大トークン数"
+      examples:
+        - 1024
+        - 4096
+      notes: |
+        - max_tokens, max_completion_tokens などのパラメータ
+    
+    - name: "gen_ai.request.temperature"
+      type: double
+      requirement: recommended
+      description: "サンプリング温度"
+      examples:
+        - 0.7
+        - 1.0
+      notes: |
+        - 通常 0.0 - 2.0 の範囲
+        - 低いほど決定的、高いほどランダム
+    
+    - name: "gen_ai.request.top_p"
+      type: double
+      requirement: optional
+      description: "nucleus samplingのtop_pパラメータ"
+      examples:
+        - 0.9
+        - 1.0
+      notes: |
+        - 0.0 - 1.0 の範囲
+    
+    - name: "gen_ai.request.top_k"
+      type: int
+      requirement: optional
+      description: "top-k samplingのkパラメータ"
+      examples:
+        - 40
+        - 50
+    
+    - name: "gen_ai.request.frequency_penalty"
+      type: double
+      requirement: optional
+      description: "頻度ペナルティ"
+      examples:
+        - 0.0
+        - 0.5
+      notes: |
+        - OpenAI APIなどで使用
+    
+    - name: "gen_ai.request.presence_penalty"
+      type: double
+      requirement: optional
+      description: "存在ペナルティ"
+      examples:
+        - 0.0
+        - 0.5
+      notes: |
+        - OpenAI APIなどで使用
+    
+    - name: "gen_ai.request.stop_sequences"
+      type: string[]
+      requirement: optional
+      description: "停止シーケンス"
+      examples:
+        - ["\n", "END"]
+  
+  # 使用量（トークン数など）
+  usage:
+    - name: "gen_ai.usage.input_tokens"
+      type: int
+      requirement: recommended
+      description: "入力トークン数"
+      examples:
+        - 100
+        - 1500
+      notes: |
+        - プロンプトのトークン数
+        - レスポンスから取得
+    
+    - name: "gen_ai.usage.output_tokens"
+      type: int
+      requirement: recommended
+      description: "出力トークン数"
+      examples:
+        - 50
+        - 500
+      notes: |
+        - 生成されたテキストのトークン数
+        - レスポンスから取得
+    
+    - name: "gen_ai.usage.total_tokens"
+      type: int
+      requirement: optional
+      description: "合計トークン数"
+      examples:
+        - 150
+        - 2000
+      notes: |
+        - input_tokens + output_tokens
+        - 一部のプロバイダーは直接提供
+  
+  # プロンプト/レスポンス
+  prompt:
+    - name: "gen_ai.prompt"
+      type: string
+      requirement: optional
+      description: "送信されたプロンプト"
+      examples:
+        - "Translate the following text to Japanese: Hello, world!"
+      notes: |
+        - センシティブな情報を含む可能性があるため注意
+        - 長い場合は切り詰める（例: 2048文字まで）
+        - デバッグ目的でのみ使用を推奨
+    
+    - name: "gen_ai.completion"
+      type: string
+      requirement: optional
+      description: "生成されたテキスト"
+      examples:
+        - "こんにちは、世界！"
+      notes: |
+        - センシティブな情報を含む可能性があるため注意
+        - 長い場合は切り詰める
+        - デバッグ目的でのみ使用を推奨
+  
+  # チャット固有の属性
+  chat:
+    - name: "gen_ai.request.messages"
+      type: string
+      requirement: optional
+      description: "チャットメッセージの配列（JSON形式）"
+      examples:
+        - '[{"role":"user","content":"Hello"}]'
+      notes: |
+        - デバッグ目的でのみ使用
+        - センシティブな情報に注意
+    
+    - name: "gen_ai.response.finish_reason"
+      type: string
+      requirement: recommended
+      description: "生成が終了した理由"
+      examples:
+        - "stop"
+        - "length"
+        - "content_filter"
+      allowed_values:
+        - stop          # 自然な終了
+        - length        # max_tokensに到達
+        - content_filter # コンテンツフィルターによる停止
+        - tool_calls    # ツール呼び出しのため停止
+        - function_call # 関数呼び出しのため停止
+      notes: |
+        - プロバイダーによって値が異なる場合がある
+    
+    - name: "gen_ai.response.id"
+      type: string
+      requirement: optional
+      description: "レスポンスの一意な識別子"
+      examples:
+        - "chatcmpl-123456"
+      notes: |
+        - プロバイダーが提供するレスポンスID
+        - デバッグやサポート問い合わせに有用
+  
+  # ツール/関数呼び出し
+  tools:
+    - name: "gen_ai.request.tools"
+      type: string
+      requirement: optional
+      description: "利用可能なツール/関数の定義（JSON形式）"
+      examples:
+        - '[{"type":"function","function":{"name":"get_weather"}}]'
+      notes: |
+        - OpenAI Function Calling などで使用
+    
+    - name: "gen_ai.response.tool_calls"
+      type: string
+      requirement: optional
+      description: "モデルが要求したツール呼び出し（JSON形式）"
+      examples:
+        - '[{"id":"call_123","function":{"name":"get_weather","arguments":"{}"}}]'
+  
+  # エンベディング固有の属性
+  embedding:
+    - name: "gen_ai.request.embedding_dimensions"
+      type: int
+      requirement: optional
+      description: "エンベディングの次元数"
+      examples:
+        - 1536
+        - 768
+      notes: |
+        - エンベディング操作の場合に使用
+    
+    - name: "gen_ai.request.embedding_format"
+      type: string
+      requirement: optional
+      description: "エンベディングのフォーマット"
+      examples:
+        - "float"
+        - "base64"
+  
+  # プロバイダー固有の属性
+  provider_specific:
+    # OpenAI
+    - name: "gen_ai.openai.request.user"
+      type: string
+      requirement: optional
+      description: "OpenAI APIのuserパラメータ"
+      examples:
+        - "user-123"
+      notes: |
+        - 不正使用の追跡に使用
+    
+    - name: "gen_ai.openai.request.seed"
+      type: int
+      requirement: optional
+      description: "OpenAI APIのseedパラメータ"
+      examples:
+        - 42
+      notes: |
+        - 再現性のある生成に使用
+    
+    # Anthropic
+    - name: "gen_ai.anthropic.request.max_tokens"
+      type: int
+      requirement: conditional
+      description: "Anthropic APIのmax_tokensパラメータ"
+      examples:
+        - 1024
+      notes: |
+        - Anthropic APIでは必須パラメータ
+
+# スパン名の命名規則（Gen AI追加）
+gen_ai_span_naming:
+  description: "Gen AIスパンの命名規則"
+  rules:
+    - category: "Chat Completion"
+      pattern: "{gen_ai.operation.name} {gen_ai.request.model}"
+      examples:
+        - "chat gpt-4"
+        - "chat claude-3-opus-20240229"
+      notes: |
+        - 操作タイプとモデル名を含める
+    
+    - category: "Embedding"
+      pattern: "embedding {gen_ai.request.model}"
+      examples:
+        - "embedding text-embedding-ada-002"
+    
+    - category: "Image Generation"
+      pattern: "image_generation {gen_ai.request.model}"
+      examples:
+        - "image_generation dall-e-3"
+
+# スパン名の命名規則
+span_naming_conventions:
+  description: "スパン名の命名規則"
+  rules:
+    - category: "HTTP Client"
+      pattern: "{http.request.method} {http.route}"
+      examples:
+        - "GET /api/users"
+        - "POST /api/orders"
+      notes: |
+        - http.route が利用可能な場合に使用
+        - 利用不可の場合は "{http.request.method}" のみ
+    
+    - category: "HTTP Server"
+      pattern: "{http.request.method} {http.route}"
+      examples:
+        - "GET /api/users/{id}"
+        - "POST /api/orders"
+      notes: |
+        - ルートパターンを使用(パスパラメータはプレースホルダー)
+    
+    - category: "Database"
+      pattern: "{db.operation} {db.name}.{db.sql.table}"
+      examples:
+        - "SELECT ShopDb.users"
+        - "INSERT orders.items"
+      notes: |
+        - db.operation が利用可能な場合
+        - それ以外は "{db.system}"
+    
+    - category: "RPC Client"
+      pattern: "{rpc.service}/{rpc.method}"
+      examples:
+        - "myservice.EchoService/Echo"
+    
+    - category: "RPC Server"
+      pattern: "{rpc.service}/{rpc.method}"
+      examples:
+        - "myservice.EchoService/Echo"
+    
+    - category: "Messaging Producer"
+      pattern: "{messaging.destination.name} publish"
+      examples:
+        - "my-topic publish"
+    
+    - category: "Messaging Consumer"
+      pattern: "{messaging.destination.name} process"
+      examples:
+        - "my-queue process"
+    
+    - category: "FaaS"
+      pattern: "{faas.name}"
+      examples:
+        - "my-function"
+
+# スパンの種類(Span Kind)
+span_kinds:
+  description: "スパンの種類とその使用方法"
+  kinds:
+    - name: "INTERNAL"
+      description: "内部操作(デフォルト)"
+      use_cases:
+        - "アプリケーション内部の関数呼び出し"
+        - "ビジネスロジックの処理"
+      notes: |
+        - tracingの通常のspanはこれに該当
+    
+    - name: "SERVER"
+      description: "サーバー側の操作"
+      use_cases:
+        - "HTTPサーバーのリクエスト処理"
+        - "gRPCサーバーのメソッド処理"
+        - "メッセージコンシューマー"
+      notes: |
+        - 外部からのリクエストを受け取る側
+    
+    - name: "CLIENT"
+      description: "クライアント側の操作"
+      use_cases:
+        - "HTTPクライアントのリクエスト送信"
+        - "データベースクエリ"
+        - "gRPCクライアントの呼び出し"
+      notes: |
+        - 外部サービスへのリクエストを送信する側
+    
+    - name: "PRODUCER"
+      description: "メッセージプロデューサー"
+      use_cases:
+        - "メッセージキューへのメッセージ送信"
+        - "イベントの発行"
+      notes: |
+        - 非同期メッセージングの送信側
+    
+    - name: "CONSUMER"
+      description: "メッセージコンシューマー"
+      use_cases:
+        - "メッセージキューからのメッセージ受信"
+        - "イベントの処理"
+      notes: |
+        - 非同期メッセージングの受信側
+
+# スパンステータス
+span_status:
+  description: "スパンステータスの設定ルール"
+  statuses:
+    - name: "UNSET"
+      description: "デフォルトのステータス"
+      notes: |
+        - エラーが発生していない場合
+    
+    - name: "OK"
+      description: "操作が成功した"
+      notes: |
+        - 明示的に成功を示す必要がある場合
+        - 通常は UNSET で十分
+    
+    - name: "ERROR"
+      description: "操作が失敗した"
+      notes: |
+        - エラーが発生した場合に設定
+        - error.type 属性も設定すべき
+  
+  rules:
+    - protocol: "HTTP"
+      conditions:
+        - status_code: "4xx"
+          span_status: "UNSET"
+          notes: "クライアントエラーは通常エラーとして扱わない"
+        - status_code: "5xx"
+          span_status: "ERROR"
+          notes: "サーバーエラーはエラーとして扱う"
+    
+    - protocol: "gRPC"
+      conditions:
+        - status_code: "0 (OK)"
+          span_status: "UNSET"
+        - status_code: "1-16"
+          span_status: "ERROR"
+    
+    - protocol: "Database"
+      conditions:
+        - condition: "例外が発生"
+          span_status: "ERROR"
+        - condition: "正常に完了"
+          span_status: "UNSET"
+
+# 実装ノート
+implementation_notes: |
+  ## Rustでのスパン属性の実装
+  
+  ### tracingからの属性抽出
+  
+  ```rust
+  use tracing::{span, Level};
+  
+  // 基本的なスパン作成
+  let span = span!(
+      Level::INFO,
+      "http_request",
+      http.request.method = "GET",
+      http.route = "/api/users",
+      server.address = "api.example.com",
+      server.port = 443
+  );
+  ```
+  
+  ### 動的な属性の追加
+  
+  ```rust
+  use tracing::Span;
+  
+  let span = Span::current();
+  span.record("http.response.status_code", 200);
+  span.record("http.response.body.size", 1024);
+  ```
+  
+  ### エラーの記録
+  
+  ```rust
+  use tracing::error;
+  
+  if let Err(e) = operation() {
+      error!(
+          exception.type = std::any::type_name_of_val(&e),
+          exception.message = %e,
+          "Operation failed"
+      );
+      // スパンステータスをERRORに設定
+  }
+  ```
+  
+  ### スパン名の決定
+  
+  1. **HTTPリクエスト**: メソッド + ルート
+  2. **データベース操作**: 操作 + テーブル名
+  3. **RPC呼び出し**: サービス/メソッド
+  4. **一般的な操作**: 関数名または操作の説明
+  
+  ### 属性のフィルタリング
+  
+  - センシティブな情報(パスワード、トークンなど)は除外
+  - 長い文字列は切り詰める(例: 2048文字まで)
+  - 高カーディナリティの属性(ユーザーID、セッションIDなど)は慎重に使用
+  
+  ### パフォーマンスの考慮事項
+  
+  - スタックトレースの取得は重い操作なので、本番環境では慎重に
+  - 大量のヘッダーやメタデータを記録しない
+  - サンプリングを適切に設定
+  
+  ### Gen AIスパンの記録
+  
+  ```rust
+  use tracing::{info_span, Instrument};
+  
+  async fn call_llm(prompt: &str) -> Result<String, Error> {
+      let span = info_span!(
+          "chat",
+          gen_ai.system = "openai",
+          gen_ai.request.model = "gpt-4",
+          gen_ai.operation.name = "chat",
+          gen_ai.request.max_tokens = 1024,
+          gen_ai.request.temperature = 0.7,
+          otel.kind = "client"
+      );
+      
+      async {
+          let start = std::time::Instant::now();
+          
+          // LLM API呼び出し
+          let response = openai_client.chat(prompt).await?;
+          
+          // レスポンス情報を記録
+          let current_span = tracing::Span::current();
+          current_span.record("gen_ai.response.model", response.model.as_str());
+          current_span.record("gen_ai.usage.input_tokens", response.usage.prompt_tokens);
+          current_span.record("gen_ai.usage.output_tokens", response.usage.completion_tokens);
+          current_span.record("gen_ai.response.finish_reason", response.finish_reason.as_str());
+          
+          Ok(response.content)
+      }
+      .instrument(span)
+      .await
+  }
+  ```
+  
+  ### Gen AI属性のプライバシー考慮事項
+  
+  - **プロンプトとレスポンス**: センシティブな情報を含む可能性があるため、本番環境では記録しないことを推奨
+  - **ユーザー識別子**: 個人情報保護規制に注意
+  - **トークン数のみ記録**: コストとパフォーマンスの監視には十分
+  - **デバッグ環境のみ**: 詳細なプロンプト/レスポンスの記録は開発環境に限定

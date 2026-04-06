@@ -1,0 +1,374 @@
+# OpenTelemetry Semantic Conventions - 統合定義
+# Version: 1.40.0
+# このファイルは、すべてのセマンティックコンベンションの概要を提供します
+
+version: "1.40.0"
+specification_version: "1.55.0"
+last_updated: "2026-04-01"
+
+# セマンティックコンベンションの概要
+overview:
+  description: |
+    OpenTelemetryセマンティックコンベンションは、テレメトリデータに一貫した意味を持たせるための
+    標準的な属性セットです。これにより、異なる言語やプラットフォーム間でのデータの相関が容易になります。
+  
+  benefits:
+    - "多言語マイクロサービス環境でのテレメトリデータの標準化"
+    - "観測性バックエンド間での互換性の向上"
+    - "データの相関と分析の容易化"
+    - "ツールとライブラリの相互運用性"
+  
+  stability_levels:
+    - name: "Stable"
+      description: "安定版。破壊的変更は行われない"
+    - name: "Experimental"
+      description: "実験的。将来変更される可能性がある"
+    - name: "Development"
+      description: "開発中。大きな変更が予想される"
+
+# データの種類とファイルマッピング
+data_types:
+  - name: "Resource Attributes"
+    file: "resource-conventions.yaml"
+    description: "テレメトリを生成するエンティティ(サービス、ホスト、プロセスなど)を記述"
+    stability: "Mixed"
+    categories:
+      - "Service"
+      - "Telemetry SDK"
+      - "Process"
+      - "Host"
+      - "Operating System"
+      - "Container"
+      - "Kubernetes"
+      - "Cloud"
+      - "Deployment Environment"
+    priority: "high"
+    notes: |
+      リソース属性は、すべてのテレメトリデータに共通して適用されます。
+      アプリケーション起動時に一度設定し、すべてのスパン、メトリクス、ログで共有されます。
+  
+  - name: "Span Attributes"
+    file: "span-conventions.yaml"
+    description: "トレースのスパン(操作単位)に付与する属性"
+    stability: "Mixed"
+    categories:
+      - "General Attributes"
+      - "HTTP"
+      - "Database"
+      - "RPC/gRPC"
+      - "Messaging"
+      - "FaaS"
+      - "Code"
+      - "Thread"
+    priority: "high"
+    notes: |
+      スパン属性は、個々の操作に固有の情報を記録します。
+      プロトコルや操作の種類に応じて、適切な属性セットを選択します。
+  
+  - name: "Metrics Attributes"
+    file: "metrics-conventions.yaml"
+    description: "メトリクスに付与する属性"
+    stability: "Mixed"
+    categories:
+      - "System Metrics"
+      - "Runtime Metrics"
+      - "HTTP Metrics"
+      - "Database Metrics"
+    priority: "medium"
+    notes: |
+      メトリクス属性は、測定値に関連するコンテキストを提供します。
+      高カーディナリティの属性は避け、集約可能な属性を使用します。
+  
+  - name: "Log/Event Attributes"
+    file: "log-conventions.yaml"
+    description: "ログやイベントに付与する属性"
+    stability: "Experimental"
+    categories:
+      - "Log Record"
+      - "Exception"
+      - "Event"
+    priority: "low"
+    notes: |
+      ログ属性は、ログレコードに関連する情報を記録します。
+      スパンとの相関のため、trace_id と span_id を含めることが推奨されます。
+
+# 属性の要件レベル
+attribute_requirement_levels:
+  - level: "required"
+    description: "必須。常に設定する必要がある"
+    implementation: "値が利用可能な場合は必ず設定"
+  
+  - level: "conditional"
+    description: "条件付き必須。特定の条件下で必須"
+    implementation: "条件が満たされる場合は必ず設定"
+  
+  - level: "recommended"
+    description: "推奨。可能な限り設定すべき"
+    implementation: "値が容易に取得できる場合は設定"
+  
+  - level: "optional"
+    description: "オプション。設定してもよい"
+    implementation: "有用な場合にのみ設定"
+
+# 属性の命名規則
+naming_conventions:
+  general_rules:
+    - "小文字のスネークケースを使用(例: http.request.method)"
+    - "名前空間をドット区切りで表現(例: db.system, http.request.method)"
+    - "複数形は避ける(例: http.request.header ではなく http.request.headers)"
+    - "略語は避け、明確な名前を使用"
+  
+  namespaces:
+    - prefix: "http."
+      description: "HTTP関連の属性"
+    - prefix: "db."
+      description: "データベース関連の属性"
+    - prefix: "rpc."
+      description: "RPC関連の属性"
+    - prefix: "messaging."
+      description: "メッセージング関連の属性"
+    - prefix: "faas."
+      description: "FaaS関連の属性"
+    - prefix: "cloud."
+      description: "クラウド関連の属性"
+    - prefix: "k8s."
+      description: "Kubernetes関連の属性"
+    - prefix: "service."
+      description: "サービス関連の属性"
+    - prefix: "process."
+      description: "プロセス関連の属性"
+    - prefix: "host."
+      description: "ホスト関連の属性"
+    - prefix: "os."
+      description: "OS関連の属性"
+    - prefix: "container."
+      description: "コンテナ関連の属性"
+
+# 属性値の型
+attribute_value_types:
+  - type: "string"
+    description: "文字列値"
+    examples:
+      - "GET"
+      - "postgresql"
+      - "my-service"
+  
+  - type: "int"
+    description: "整数値"
+    examples:
+      - 200
+      - 5432
+      - 1024
+  
+  - type: "double"
+    description: "浮動小数点値"
+    examples:
+      - 0.95
+      - 123.45
+  
+  - type: "boolean"
+    description: "真偽値"
+    examples:
+      - true
+      - false
+  
+  - type: "string[]"
+    description: "文字列配列"
+    examples:
+      - ["value1", "value2"]
+      - ["cmd", "--config", "config.yaml"]
+  
+  - type: "int[]"
+    description: "整数配列"
+    examples:
+      - [1, 2, 3]
+
+# セキュリティとプライバシーの考慮事項
+security_and_privacy:
+  sensitive_data:
+    description: "センシティブな情報は属性に含めない"
+    examples:
+      - "パスワード"
+      - "APIキー"
+      - "認証トークン"
+      - "個人識別情報(PII)"
+      - "クレジットカード番号"
+    guidelines:
+      - "URLからパスワードを除外"
+      - "Authorizationヘッダーを記録しない"
+      - "データベースクエリから個人情報を除外"
+      - "ログメッセージから機密情報をマスク"
+  
+  data_minimization:
+    description: "必要最小限のデータのみを収集"
+    guidelines:
+      - "高カーディナリティの属性を避ける"
+      - "長い文字列は切り詰める"
+      - "不要な詳細情報は省略"
+
+# パフォーマンスの考慮事項
+performance_considerations:
+  attribute_limits:
+    - name: "属性数"
+      recommendation: "スパンあたり128属性まで"
+      reason: "過剰な属性はメモリとネットワーク帯域を消費"
+    
+    - name: "属性値の長さ"
+      recommendation: "文字列は2048文字まで"
+      reason: "長い文字列はストレージとネットワークコストを増加"
+    
+    - name: "配列の要素数"
+      recommendation: "配列は128要素まで"
+      reason: "大きな配列はシリアライズコストを増加"
+  
+  high_cardinality:
+    description: "高カーディナリティの属性は避ける"
+    examples:
+      - "ユーザーID(数百万の一意な値)"
+      - "セッションID"
+      - "リクエストID"
+    guidelines:
+      - "メトリクスでは特に注意"
+      - "スパンでは許容されるが、サンプリングを考慮"
+      - "集約可能な属性を優先"
+  
+  sampling:
+    description: "サンプリングを使用してデータ量を制御"
+    strategies:
+      - "確率ベースのサンプリング"
+      - "レート制限ベースのサンプリング"
+      - "親ベースのサンプリング"
+      - "ルールベースのサンプリング"
+
+# 実装の優先順位
+implementation_priorities:
+  phase_1:
+    priority: "high"
+    description: "基本的な機能の実装"
+    items:
+      - "リソース属性の基本サポート(service, telemetry.sdk, process)"
+      - "スパン属性の基本サポート(general, http)"
+      - "tracing Layer の実装"
+      - "OTLP エクスポーターの統合"
+  
+  phase_2:
+    priority: "medium"
+    description: "プロトコルサポートの拡張"
+    items:
+      - "データベース属性のサポート"
+      - "RPC/gRPC属性のサポート"
+      - "リソース検出器の実装(Kubernetes, AWS, GCP)"
+      - "エラーハンドリングの強化"
+  
+  phase_3:
+    priority: "low"
+    description: "高度な機能の追加"
+    items:
+      - "メッセージング属性のサポート"
+      - "FaaS属性のサポート"
+      - "メトリクスのサポート"
+      - "ログのサポート"
+      - "カスタム属性の拡張"
+
+# Rustでの実装に関する特記事項
+rust_specific_notes:
+  tracing_integration:
+    description: "tracingクレートとの統合方法"
+    notes:
+      - "tracing::span! のフィールドをOTLP属性にマッピング"
+      - "tracing::event! をスパンイベントとして記録"
+      - "Layerトレイトを実装してSubscriberに統合"
+      - "メタデータ(target, level)も属性として記録"
+  
+  type_mapping:
+    description: "Rustの型とOTLP属性の型のマッピング"
+    mappings:
+      - rust_type: "&str / String"
+        otlp_type: "string"
+      - rust_type: "i32 / i64 / u32 / u64"
+        otlp_type: "int"
+      - rust_type: "f32 / f64"
+        otlp_type: "double"
+      - rust_type: "bool"
+        otlp_type: "boolean"
+      - rust_type: "Vec<String>"
+        otlp_type: "string[]"
+  
+  error_handling:
+    description: "Rustのエラー型の扱い"
+    notes:
+      - "std::error::Error トレイトを実装したエラーを記録"
+      - "type_name::<E>() で exception.type を取得"
+      - "Error::to_string() で exception.message を取得"
+      - "backtrace クレートでスタックトレースを取得(オプション)"
+  
+  async_support:
+    description: "非同期ランタイムのサポート"
+    notes:
+      - "tokio, async-std などの非同期ランタイムに対応"
+      - "スパンコンテキストの伝播に注意"
+      - "tracing-futures クレートとの統合"
+  
+  performance:
+    description: "パフォーマンス最適化"
+    notes:
+      - "属性の遅延評価を検討"
+      - "文字列のクローンを最小化"
+      - "バッチエクスポートを使用"
+      - "サンプリングを適切に設定"
+
+# テストとバリデーション
+testing_and_validation:
+  unit_tests:
+    - "属性マッピングの正確性"
+    - "スパン名の生成ロジック"
+    - "スパンステータスの決定ロジック"
+    - "エラーハンドリング"
+  
+  integration_tests:
+    - "tracing Layerの統合"
+    - "OTLPエクスポーターとの連携"
+    - "実際のHTTP/DB/RPC操作のトレース"
+    - "リソース検出器の動作"
+  
+  validation:
+    - "セマンティックコンベンションへの準拠"
+    - "属性名と値の正確性"
+    - "スパン階層の正確性"
+    - "コンテキスト伝播の正確性"
+
+# 参考リンク
+references:
+  - name: "OpenTelemetry Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/"
+  - name: "Trace Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/general/trace/"
+  - name: "Resource Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/resource/"
+  - name: "HTTP Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/http/http-spans/"
+  - name: "Database Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/db/database-spans/"
+  - name: "RPC Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/rpc/rpc-spans/"
+  - name: "Messaging Semantic Conventions"
+    url: "https://opentelemetry.io/docs/specs/semconv/messaging/messaging-spans/"
+  - name: "GitHub Repository"
+    url: "https://github.com/open-telemetry/semantic-conventions"
+
+# 変更履歴
+changelog:
+  - version: "1.40.0"
+    date: "2026-02-19"
+    changes:
+      - "最新のセマンティックコンベンションに準拠"
+      - "新しい属性の追加"
+      - "既存属性の安定化"
+  
+  - version: "initial"
+    date: "2026-04-01"
+    changes:
+      - "Rust tracing-otel ライブラリ用の初版作成"
+      - "リソース属性の定義"
+      - "スパン属性の定義"
+      - "実装ガイドの作成"
