@@ -34,7 +34,10 @@ general:
       notes: |
         - exception イベントを記録する際に使用
         - Rustでは type_name::<E>() で取得
-    
+        - **エントリースパン(span.kind = SERVER または CONSUMER)でエラーが発生した場合は required**
+          (New Relic APM UI / Errors Inbox がこの属性をエラーグループ化のキーとして使用するため)
+        - 詳細は error_propagation セクションを参照
+
     - name: "exception.message"
       type: string
       requirement: conditional
@@ -45,16 +48,30 @@ general:
       notes: |
         - exception イベントを記録する際に使用
         - Error::to_string() で取得
-    
+        - **エントリースパン(span.kind = SERVER または CONSUMER)でエラーが発生した場合は required**
+          (New Relic APM UI / Errors Inbox のエラー詳細表示に使用)
+        - 詳細は error_propagation セクションを参照
+
     - name: "exception.stacktrace"
       type: string
-      requirement: optional
+      requirement: recommended
       description: "例外のスタックトレース"
       examples:
         - "at main.rs:42\nat lib.rs:123"
       notes: |
-        - backtrace クレートを使用して取得
+        - backtrace クレートまたは std::backtrace::Backtrace を使用して取得
         - 本番環境ではパフォーマンスに注意
+        - **重要: バックトレースは必ずエラー発生時点で捕捉すること**
+          Rust の非同期コードでは、エラーが `?` や `Result` で上位に伝播する過程で
+          発生元のスタックフレームは巻き戻されて消失する。ミドルウェアや集約処理層で
+          `Backtrace::capture()` を呼んでも、得られるのは集約処理自身の無意味な
+          スタックのみで、ビジネスロジックのフレームは含まれない。
+          → エラー型に Backtrace フィールドを持たせ、コンストラクタで捕捉する
+          (詳細は implementation_notes の「バックトレースの取得タイミング」を参照)
+        - **エントリースパン(span.kind = SERVER または CONSUMER)でエラーが発生した場合は recommended**
+          (New Relic Errors Inbox のスタックトレース表示に使用されるため、付与することを強く推奨)
+        - 内部span(INTERNAL)で発生した例外のスタックトレースも、エントリースパンに集約して記録する
+        - 詳細は error_propagation セクションを参照
 
 # カテゴリ: HTTP (HTTPクライアント・サーバー)
 # HTTPリクエスト/レスポンスに関する属性
@@ -1243,25 +1260,155 @@ span_status:
     - protocol: "HTTP"
       conditions:
         - status_code: "4xx"
-          span_status: "UNSET"
-          notes: "クライアントエラーは通常エラーとして扱わない"
+          span_status: "ERROR"
+          notes: |
+            New Relic Errors Inbox 互換のため、クライアントエラー(4xx)も ERROR として扱う。
+            OpenTelemetry のデフォルト仕様では 4xx は UNSET だが、本プロジェクトでは
+            4xx/5xx の両方を Errors Inbox で可視化する方針を取る。
+            詳細は error_propagation セクションを参照。
         - status_code: "5xx"
           span_status: "ERROR"
           notes: "サーバーエラーはエラーとして扱う"
-    
+
     - protocol: "gRPC"
       conditions:
         - status_code: "0 (OK)"
           span_status: "UNSET"
         - status_code: "1-16"
           span_status: "ERROR"
-    
+
     - protocol: "Database"
       conditions:
         - condition: "例外が発生"
           span_status: "ERROR"
         - condition: "正常に完了"
           span_status: "UNSET"
+
+# カテゴリ: Error Propagation (エラー伝播ルール)
+# New Relic OpenTelemetry APM UI / Errors Inbox と互換性を持たせるための
+# エラー情報のスパン間伝播ルール
+error_propagation:
+  description: |
+    エラー情報のスパン間伝播ルール(New Relic APM UI / Errors Inbox 互換)。
+    ベンダー(New Relic)の認識条件に合わせてエラー情報をエントリースパンに集約する。
+
+  rules:
+    - rule: "entry_span_required"
+      description: |
+        エラーは必ずエントリースパン(span.kind = SERVER または CONSUMER のルートスパン)に
+        例外情報(exception.type / exception.message / exception.stacktrace)と
+        otel.status_code = ERROR を付与すること。
+      rationale: |
+        New Relic APM UI および Errors Inbox は、entry span 以外のスパン
+        (INTERNAL / CLIENT / PRODUCER)のエラーをトランザクションエラーとして認識しない。
+        エントリースパンにエラー情報が無いと、エラー率 0% として扱われる。
+
+    - rule: "aggregate_to_root"
+      description: |
+        INTERNAL / CLIENT span で捕捉したエラーは、所属トレースのエントリースパンに
+        集約して記録する。中間/子 span への記録は任意(multi-layer 可視化目的)だが、
+        entry span への記録は必須。
+      rationale: |
+        Axum などの Web フレームワークでは、ビジネスロジック層(INTERNAL)や
+        DB層(CLIENT)でエラーが発生するが、そのままでは APM UI でエラーが可視化されない。
+        ミドルウェアで Response::extensions や類似機構経由でエラー情報を取り出し、
+        エントリースパンに記録するパターンが必要。
+
+    - rule: "exception_event_and_attributes"
+      description: |
+        entry span には以下をすべて設定する:
+          1. exception スパンイベント (name = "exception", attributes: exception.type /
+             exception.message / exception.stacktrace)
+          2. exception.type / exception.message / exception.stacktrace を span attribute
+             としても設定 (New Relic 互換性のため)
+          3. otel.status_code = ERROR
+      rationale: |
+        OpenTelemetry 仕様では exception は span event として記録するのが正だが、
+        New Relic の一部 UI (Errors Inbox の一部ビュー) では span attribute からも
+        exception 情報を参照するため、両方に記録することで確実に認識させる。
+
+    - rule: "http_4xx_and_5xx_are_errors"
+      description: |
+        HTTPサーバー span (span.kind = SERVER) では 4xx / 5xx のいずれでも
+        otel.status_code = ERROR とする。
+      rationale: |
+        New Relic Errors Inbox で全てのエラー(クライアントエラー含む)を可視化する前提。
+        OpenTelemetry のデフォルト仕様では 4xx は UNSET だが、本プロジェクトでは
+        span_status.rules に定義した通り 4xx も ERROR として扱う。
+
+    - rule: "stacktrace_required_on_entry_span"
+      description: |
+        エントリースパンには exception.stacktrace を必ず付与する(recommended レベルだが、
+        実運用上は必須扱い)。内部 span で発生したエラーのスタックトレースもエントリー
+        スパンに集約する。
+      rationale: |
+        New Relic Errors Inbox のエラー詳細画面ではスタックトレースが主要な情報源となる。
+        スタックトレースが無いと、どのコード箇所で発生したエラーかを特定できない。
+
+  recognition_criteria:
+    description: "New Relic がスパンをエラーとして認識する条件"
+    vendor: "New Relic"
+    references:
+      - "https://docs.newrelic.com/jp/docs/opentelemetry/get-started/apm-monitoring/opentelemetry-apm-ui/"
+      - "https://docs.newrelic.com/jp/docs/errors-inbox/otel-tab"
+    entry_span_conditions:
+      description: "エントリースパンとみなされる条件(全て満たす必要あり)"
+      conditions:
+        - "span.kind が SERVER または CONSUMER であること"
+        - "そのトレース内で親スパンが存在しない、または親が別サービス(異なる service.name)であること"
+    error_detection_conditions:
+      description: "エントリースパンがエラーとして認識される条件(いずれか)"
+      conditions:
+        - "otel.status_code = ERROR"
+        - "exception スパンイベント(name = \"exception\")を含む"
+
+  mandatory_attributes_on_error:
+    description: "エラー発生時、エントリースパンに設定すべき属性一覧"
+    attributes:
+      - name: "otel.status_code"
+        value: "ERROR"
+        requirement: required
+      - name: "exception.type"
+        requirement: required
+        notes: "例: \"NotFound\", \"InternalError\", \"std::io::Error\""
+      - name: "exception.message"
+        requirement: required
+        notes: "例外の Display 表現"
+      - name: "exception.stacktrace"
+        requirement: recommended
+        notes: "backtrace クレート等で取得。エントリースパンには必ず付与することを推奨"
+      - name: "error.type"
+        requirement: recommended
+        notes: "exception.type と重複するが、OpenTelemetry HTTP セマンティック規約互換のため付与"
+
+  anti_patterns:
+    description: "避けるべきパターン"
+    patterns:
+      - pattern: "internal_span_only_error_recording"
+        description: |
+          INTERNAL span にのみエラーを記録し、エントリースパンには記録しない。
+          → New Relic APM UI でエラー率 0% となり、Errors Inbox にも表示されない。
+      - pattern: "status_code_only_without_exception"
+        description: |
+          http.response.status_code = 500 のみ記録し、exception.* や
+          otel.status_code = ERROR を設定しない。
+          → エラー件数としてカウントされても、エラー詳細(スタックトレース等)が見られない。
+      - pattern: "exception_on_client_or_producer_span"
+        description: |
+          span.kind = CLIENT / PRODUCER のスパンにのみ exception を記録する。
+          → New Relic はこれらのスパンを entry span とみなさないため、
+          トランザクションエラーとして認識されない。
+      - pattern: "stacktrace_captured_at_log_site"
+        description: |
+          エラーを span に記録する時点(ミドルウェアや root span 集約処理など)で
+          `std::backtrace::Backtrace::capture()` を呼んでしまう。
+          → Rust の非同期フローでは `?` 伝播の過程でエラー発生時のスタックフレームが
+          既に巻き戻されており、集約処理自身の無意味なスタック
+          (ミドルウェア → record_error_in → capture_stacktrace など) しか得られない。
+          ビジネスロジックのフレームは映らず、デバッグに使えないバックトレースとなる。
+          → **エラーの生成時点** で `Backtrace::force_capture()` を呼び、エラー値に
+          埋め込んで伝播させること。詳細は implementation_notes の
+          「バックトレースの取得タイミング」を参照。
 
 # 実装ノート
 implementation_notes: |
@@ -1293,21 +1440,200 @@ implementation_notes: |
   span.record("http.response.body.size", 1024);
   ```
   
-  ### エラーの記録
-  
+  ### エラーの記録(エントリースパン集約パターン)
+
+  error_propagation セクションのルール(entry_span_required / aggregate_to_root)に従い、
+  エラーは必ずエントリースパン(span.kind = SERVER / CONSUMER)に記録する。
+
+  #### パターンA: Axum ミドルウェアでの root span 集約
+
+  推奨パターン。ビジネス層(INTERNAL)や DB層(CLIENT)で発生したエラーを
+  Response::extensions に載せ、最外層のミドルウェアが root span (http_request) に
+  集約して記録する。
+
   ```rust
-  use tracing::error;
-  
-  if let Err(e) = operation() {
-      error!(
-          exception.type = std::any::type_name_of_val(&e),
-          exception.message = %e,
-          "Operation failed"
+  use axum::{middleware::Next, extract::Request, response::Response};
+  use opentelemetry::{trace::Status, KeyValue};
+  use tracing_opentelemetry::OpenTelemetrySpanExt;
+
+  pub async fn http_telemetry_middleware(req: Request, next: Next) -> Response {
+      // root span (span.kind = SERVER) を作成
+      let span = tracing::info_span!(
+          "http_request",
+          http.request.method = %req.method(),
+          http.route = %req.uri().path(),
+          otel.kind = "server",
       );
-      // スパンステータスをERRORに設定
+      let span_for_error = span.clone();
+
+      async move {
+          let response = next.run(req).await;
+
+          // ハンドラ側で Response::extensions に入れた AppError を取り出す
+          if let Some(err) = response.extensions().get::<std::sync::Arc<AppError>>() {
+              record_error_in(&span_for_error, err.as_ref());
+          }
+          response
+      }
+      .instrument(span)
+      .await
+  }
+
+  fn record_error_in(span: &tracing::Span, error: &dyn std::error::Error) {
+      let ctx = span.context();
+      let otel_span = ctx.span();
+
+      // 1. exception スパンイベントを記録 (OTel 仕様)
+      otel_span.record_error(error);
+
+      // 2. otel.status_code = ERROR (entry_span_required ルール)
+      otel_span.set_status(Status::Error {
+          description: error.to_string().into(),
+      });
+
+      // 3. span attribute としても exception.* を設定 (New Relic 互換性)
+      let error_type = std::any::type_name_of_val(error);
+      let message = error.to_string();
+      let stacktrace = capture_stacktrace();
+      otel_span.set_attribute(KeyValue::new("exception.type", error_type.to_string()));
+      otel_span.set_attribute(KeyValue::new("exception.message", message));
+      otel_span.set_attribute(KeyValue::new("exception.stacktrace", stacktrace));
   }
   ```
-  
+
+  #### AppError の Response 拡張への挿入
+
+  ```rust
+  impl IntoResponse for AppError {
+      fn into_response(self) -> Response {
+          let status = match &self {
+              AppError::NotFound(_) => StatusCode::NOT_FOUND,
+              AppError::ValidationError(_) => StatusCode::BAD_REQUEST,
+              AppError::InternalError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+          };
+          let err_arc = std::sync::Arc::new(self);
+          let mut response = (status, Json(json!({ "error": err_arc.to_string() })))
+              .into_response();
+          // ミドルウェアが拾ってルートスパンに記録する
+          response.extensions_mut().insert(err_arc);
+          response
+      }
+  }
+  ```
+
+  #### パターンB: 明示的な親 span 参照
+
+  フレームワークが Response::extensions 機構を持たない場合や、非HTTP(gRPC/Messaging等)の
+  エントリースパンでは、エラー発生時点で親(エントリー)スパンへの参照を明示的に保持し、
+  そこに集約する。
+
+  ```rust
+  // エントリースパンの参照をビジネス層まで引き回し、エラー時に直接記録
+  async fn handle_message(entry_span: tracing::Span, msg: Message) -> Result<(), AppError> {
+      match process(msg).await {
+          Ok(_) => Ok(()),
+          Err(e) => {
+              record_error_in(&entry_span, &e);
+              Err(e)
+          }
+      }
+  }
+  ```
+
+  #### アンチパターン(error_propagation.anti_patterns を参照)
+
+  ```rust
+  // ❌ NG: INTERNAL span にのみエラーを記録
+  let span = tracing::info_span!("get_user", otel.kind = "internal");
+  async move {
+      let result = fetch_user().await;
+      if let Err(ref e) = result {
+          // Span::current() は INTERNAL span を指しているため、
+          // New Relic はこれをトランザクションエラーとして認識しない
+          tracing::Span::current().record("exception.message", e.to_string().as_str());
+      }
+      result
+  }.instrument(span).await
+  ```
+
+  このパターンを避け、必ずエントリースパン(span.kind = SERVER / CONSUMER)に
+  エラー情報を伝播させること。
+
+  ### バックトレースの取得タイミング(重要)
+
+  `exception.stacktrace` は **エラー発生時点** で捕捉する必要がある。
+  集約処理側 (root span に記録するミドルウェア等) で `Backtrace::capture()`
+  を呼んでも、非同期境界を `?` で越えた後はエラー発生元のスタックフレームは
+  既に巻き戻されて消滅している。得られるのは集約処理自身の無意味なスタック
+  (`middleware → record_error_in → capture_stacktrace`) だけで、
+  ビジネスロジックのフレームは含まれない。
+
+  → anti-pattern `stacktrace_captured_at_log_site` を参照。
+
+  #### 推奨パターン: エラー型に Backtrace を埋め込む
+
+  ```rust
+  use std::backtrace::Backtrace;
+
+  enum AppError {
+      NotFound { message: String, backtrace: Backtrace },
+      InternalError { message: String, backtrace: Backtrace },
+  }
+
+  impl AppError {
+      #[track_caller]
+      fn not_found(message: impl Into<String>) -> Self {
+          Self::NotFound {
+              message: message.into(),
+              // force_capture: RUST_BACKTRACE 環境変数に依存せず常に取得
+              backtrace: Backtrace::force_capture(),
+          }
+      }
+
+      fn backtrace(&self) -> &Backtrace {
+          match self {
+              Self::NotFound { backtrace, .. } => backtrace,
+              Self::InternalError { backtrace, .. } => backtrace,
+          }
+      }
+  }
+
+  // Debug 実装で "Stack backtrace:" マーカー入りで出力すると、
+  // telemetry 層は format!("{:?}", error) 経由でそのまま取り出せる
+  impl std::fmt::Debug for AppError {
+      fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+          write!(f, "{}\n\nStack backtrace:\n{}", self, self.backtrace())
+      }
+  }
+
+  // ビジネスロジック側: コンストラクタ経由でエラーを生成
+  //   → この行のスタックがバックトレースに記録される
+  if !user_exists(&id) {
+      return Err(AppError::not_found(format!("User {} not found", id)));
+  }
+  ```
+
+  Telemetry 層 (`record_error_in` / `record_error_in_span`) では、すでに
+  エラー値に埋め込まれた `format!("{:?}", error)` を経由してスタックトレースを
+  取り出すだけとする。**集約処理側で新規にバックトレースを撮らないこと**。
+
+  #### `capture()` と `force_capture()` の違い
+
+  | API | 挙動 |
+  |-----|------|
+  | `Backtrace::capture()` | `RUST_BACKTRACE=1` 環境変数が設定されている場合のみ取得 |
+  | `Backtrace::force_capture()` | 環境変数に関係なく常に取得 |
+
+  プロダクションで確実にスタックトレースを記録するには `force_capture()` を
+  推奨。ただしバックトレース取得は I/O も含む重い処理なので、ホットパスでは
+  エラー発生頻度を考慮すること。
+
+  #### anyhow を使う場合
+
+  `anyhow::Error` は内部的にバックトレースを自動捕捉する
+  (`RUST_BACKTRACE` 環境変数が必要)。カスタムエラー型を持ち込まず、
+  ハンドラ境界で `anyhow::Error` に変換する構成でも同等の効果が得られる。
+
   ### スパン名の決定
   
   1. **HTTPリクエスト**: メソッド + ルート
