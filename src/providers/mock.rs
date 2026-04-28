@@ -47,7 +47,11 @@ impl SpanProvider for MockSpanProvider {
     fn record_error_in_span(&self, _error: &dyn std::error::Error) {
         // モック実装
     }
-    
+
+    fn record_error_in(&self, _span: &tracing::Span, _error: &dyn std::error::Error) {
+        // モック実装
+    }
+
     fn record_http_request(&self, _method: &str, _path: &str, _status_code: u16) {
         // モック実装
     }

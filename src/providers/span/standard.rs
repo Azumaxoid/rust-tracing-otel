@@ -244,22 +244,29 @@ impl SpanProvider for StandardSpanProvider {
         eprintln!("📊 StandardSpanProvider: OTLP endpoint: {}", self.config.otlp_endpoint);
         eprintln!("📊 StandardSpanProvider: OTLP protocol: {:?}", self.config.otlp_protocol);
         
-        // 保存されたTracerProviderを直接フラッシュ
-        if let Some(provider) = self.tracer_provider.lock().unwrap().as_ref() {
+        // 保存されたTracerProviderを直接フラッシュ（ブロッキング呼び出しなのでspawn_blockingで実行）
+        let provider = self.tracer_provider.lock().unwrap().clone();
+        if let Some(provider) = provider {
             eprintln!("📊 StandardSpanProvider: TracerProvider found, attempting flush...");
-            
-            let flush_start = std::time::Instant::now();
-            match provider.force_flush() {
-                Ok(_) => {
-                    let flush_duration = flush_start.elapsed();
-                    eprintln!("✅ StandardSpanProvider: Spans successfully flushed to OTLP collector in {:?}", flush_duration);
+
+            let result = tokio::task::spawn_blocking(move || {
+                let flush_start = std::time::Instant::now();
+                let res = provider.force_flush();
+                (res, flush_start.elapsed())
+            }).await.map_err(|e| TelemetryError::export_error(
+                "standard_spans_flush",
+                format!("spawn_blocking join error: {}", e)
+            ))?;
+
+            match result {
+                (Ok(_), duration) => {
+                    eprintln!("✅ StandardSpanProvider: Spans successfully flushed to OTLP collector in {:?}", duration);
                 }
-                Err(e) => {
-                    let flush_duration = flush_start.elapsed();
-                    eprintln!("❌ Failed to force flush Standard tracer provider after {:?}: {}", flush_duration, e);
+                (Err(e), duration) => {
+                    eprintln!("❌ Failed to force flush Standard tracer provider after {:?}: {}", duration, e);
                     eprintln!("❌ Flush error details: {:?}", e);
                     return Err(TelemetryError::export_error(
-                        "standard_spans_flush", 
+                        "standard_spans_flush",
                         format!("Failed to flush: {}", e)
                     ));
                 }
@@ -380,38 +387,42 @@ impl SpanProvider for StandardSpanProvider {
     }
     
     fn record_error_in_span(&self, error: &dyn std::error::Error) {
-        let span = Span::current();
+        self.record_error_in(&Span::current(), error);
+    }
+
+    fn record_error_in(&self, span: &tracing::Span, error: &dyn std::error::Error) {
         let context = span.context();
         let otel_span = context.span();
-        
-        // OpenTelemetryの標準的なエラー記録
+
+        // OpenTelemetryの標準的なエラー記録 (exception span event を追加)
         otel_span.record_error(error);
         otel_span.set_status(opentelemetry::trace::Status::Error {
             description: error.to_string().into(),
         });
-        
+
         // OpenTelemetry semantic conventions for exceptions
         let error_type = get_error_type_name(error);
         let error_message = error.to_string();
         let stacktrace = extract_stacktrace_from_error(error);
-        
-        // Exception attributes (OpenTelemetry semantic conventions)
+
+        // span attribute にも exception.* を設定 (New Relic 互換性)
         otel_span.set_attribute(KeyValue::new("exception.type", error_type.clone()));
         otel_span.set_attribute(KeyValue::new("exception.message", error_message.clone()));
         otel_span.set_attribute(KeyValue::new("exception.stacktrace", stacktrace.clone()));
         otel_span.set_attribute(KeyValue::new("stackTrace", stacktrace.clone()));
-        
+        // OpenTelemetry HTTP セマンティック規約互換のため error.type も付与 (recommended)
+        otel_span.set_attribute(KeyValue::new("error.type", error_type.clone()));
+
         // tracingフィールドにも記録（後方互換性のため）
         span.record("error", true);
         span.record("error.message", error_message.as_str());
         span.record("error.type", error_type.as_str());
-        
-        // 追加のtracing フィールド
+
         span.record("exception.type", error_type.as_str());
         span.record("exception.message", error_message.as_str());
         span.record("exception.stacktrace", stacktrace.as_str());
         span.record("stackTrace", stacktrace.as_str());
-        
+
         tracing::error!(
             exception.type = %error_type,
             exception.message = %error_message,

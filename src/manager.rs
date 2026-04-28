@@ -105,6 +105,14 @@ impl TelemetryManager {
         self.span_provider.record_error_in_span(error);
     }
 
+    /// 指定した span にエラー情報を記録 (entry span 集約用)
+    ///
+    /// `error_propagation.aggregate_to_root` ルールに基づき、HTTP ミドルウェア等から
+    /// ルートスパン (span.kind = SERVER / CONSUMER) に対して明示的にエラーを記録する際に使用する。
+    pub fn record_error_in(&self, span: &tracing::Span, error: &dyn std::error::Error) {
+        self.span_provider.record_error_in(span, error);
+    }
+
     /// ユーザー・テナント情報を記録
     /// 
     /// カスタム属性:

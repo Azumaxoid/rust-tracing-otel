@@ -135,13 +135,21 @@ impl MetricsProvider for StandardMetricsProvider {
     async fn force_flush(&self) -> Result<(), TelemetryError> {
         eprintln!("📊 StandardMetricsProvider: Starting flush to OTLP collector");
         
-        // 保存されたメータープロバイダーを直接フラッシュ
-        if let Some(provider) = self.meter_provider.lock().unwrap().as_ref() {
+        // 保存されたメータープロバイダーを直接フラッシュ（ブロッキング呼び出しなのでspawn_blockingで実行）
+        let provider = self.meter_provider.lock().unwrap().clone();
+        if let Some(provider) = provider {
             eprintln!("📊 StandardMetricsProvider: Flushing metrics via SdkMeterProvider");
-            if let Err(e) = provider.force_flush() {
+            let result = tokio::task::spawn_blocking(move || {
+                provider.force_flush()
+            }).await.map_err(|e| TelemetryError::export_error(
+                "standard_metrics_flush",
+                format!("spawn_blocking join error: {}", e)
+            ))?;
+
+            if let Err(e) = result {
                 eprintln!("❌ Failed to force flush Standard meter provider: {}", e);
                 return Err(TelemetryError::export_error(
-                    "standard_metrics_flush", 
+                    "standard_metrics_flush",
                     format!("Failed to flush: {}", e)
                 ));
             }

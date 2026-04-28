@@ -221,9 +221,16 @@ pub trait SpanProvider: Send + Sync {
     /// 現在のspanを取得
     fn current_span(&self) -> Option<tracing::Span>;
     
-    /// spanにエラー情報を記録
+    /// 現在のspanにエラー情報を記録
     fn record_error_in_span(&self, error: &dyn std::error::Error);
-    
+
+    /// 指定したspanにエラー情報を記録 (entry span集約用)
+    ///
+    /// `error_propagation.aggregate_to_root` ルールに基づき、
+    /// INTERNAL / CLIENT span で捕捉したエラーをエントリースパン
+    /// (span.kind = SERVER / CONSUMER) に集約する際に使用する。
+    fn record_error_in(&self, span: &tracing::Span, error: &dyn std::error::Error);
+
     /// HTTPリクエスト情報を記録
     fn record_http_request(&self, method: &str, path: &str, status_code: u16);
     
